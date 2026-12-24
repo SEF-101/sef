@@ -18,7 +18,10 @@ func currentNetwork(ctx context.Context) (network, error) {
 $r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
 $pings = @()
 if ($r.NextHop -and $r.NextHop -ne '0.0.0.0') {
-  $pings = @(Test-Connection $r.NextHop -Count `+strconv.Itoa(pinged)+` -ErrorAction SilentlyContinue | ForEach-Object { [double]$_.ResponseTime })
+  # Wait one second each: Test-Connection takes over 20 when a router ignores pings.
+  $ping = New-Object Net.NetworkInformation.Ping
+  $pings = @(1..`+strconv.Itoa(pinged)+` | ForEach-Object { $ping.Send($r.NextHop, 1000) } |
+    Where-Object { $_.Status -eq 'Success' } | ForEach-Object { [double]$_.RoundtripTime })
 }
 $ErrorActionPreference = 'SilentlyContinue'
 $wifi = (netsh wlan show interfaces | Out-String)

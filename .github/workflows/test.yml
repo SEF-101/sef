@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
 permissions:
   contents: read
@@ -21,3 +21,6 @@ jobs:
       - run: go test ./...
       - run: go run . repair dns --dry-run
       - run: go run . clean --dry-run
+      - run: go run . checkup
+      - run: go run . net
+      - run: go run . report --client Test --no-open

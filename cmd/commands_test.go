@@ -118,10 +118,12 @@ func (s sefRunner) configPath() string {
 func (s sefRunner) run(t *testing.T, args ...string) string {
 	t.Helper()
 	// A file rather than a pipe: a restarted Explorer would hold a pipe open forever.
-	log, err := os.Create(filepath.Join(t.TempDir(), "output.txt"))
+	// Explorer keeps the file open too, so failing to delete it is fine.
+	log, err := os.CreateTemp("", "sef-output-*.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer os.Remove(log.Name())
 	defer log.Close()
 	c := exec.Command(s.binary, args...)
 	c.Stdout, c.Stderr = log, log

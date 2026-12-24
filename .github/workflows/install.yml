@@ -1,0 +1,31 @@
+# Installs the newest release the way a person would, on both systems.
+name: install
+on:
+  push:
+    branches: [main]
+    paths: [install.sh, install.ps1, .github/workflows/install.yml]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'macOS'
+        run: |
+          sh install.sh
+          "$HOME/.local/bin/sef" --version
+          "$HOME/.local/bin/sef" update
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-Content install.ps1 -Raw | Invoke-Expression
+          sef --version
+          if ($LASTEXITCODE) { exit 1 }
+          sef update
+          if ($LASTEXITCODE) { exit 1 }

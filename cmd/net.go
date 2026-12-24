@@ -17,6 +17,8 @@ import (
 
 const speedHost = "https://speed.cloudflare.com"
 
+var errBusy = errors.New("the speed test service is turning tests away")
+
 // network is what the operating system knows about the current connection.
 type network struct {
 	device string // en0, or Wi-Fi on Windows
@@ -73,7 +75,7 @@ func checkNet(ctx context.Context, speed bool, show func([]finding)) []finding {
 	all := netFindings(n, r)
 	show(all)
 	if speed && r.internet > 0 && r.web {
-		found := speedFindings(ctx)
+		found := speedFindings(ctx, speedHost)
 		show(found)
 		all = append(all, found...)
 	}
@@ -202,25 +204,29 @@ func measureReach(ctx context.Context) reach {
 	return r
 }
 
-func speedFindings(ctx context.Context) []finding {
-	down := measureSpeed(ctx, func(ctx context.Context, count *atomic.Int64) error {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, speedHost+"/__down?bytes=25000000", nil)
+func speedFindings(ctx context.Context, host string) []finding {
+	down, downErr := measureSpeed(ctx, func(ctx context.Context, count *atomic.Int64) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, host+"/__down?bytes=25000000", nil)
 		if err != nil {
 			return err
 		}
 		return transfer(req, count)
 	})
-	up := measureSpeed(ctx, func(ctx context.Context, count *atomic.Int64) error {
+	up, upErr := measureSpeed(ctx, func(ctx context.Context, count *atomic.Int64) error {
 		body := &counter{io.LimitReader(zeros{}, 10_000_000), count}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, speedHost+"/__up", body)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/__up", body)
 		if err != nil {
 			return err
 		}
 		req.ContentLength = 10_000_000
 		return transfer(req, nil)
 	})
-	if down == 0 || up == 0 {
-		return []finding{{Name: "Speed", Value: "Couldn't measure it", Status: unknown}}
+	if err := errors.Join(downErr, upErr); err != nil {
+		f := finding{Name: "Speed", Value: "Couldn't measure it", Status: unknown}
+		if errors.Is(err, errBusy) {
+			f.Value += ": too many speed tests from this connection lately"
+		}
+		return []finding{f}
 	}
 	f := finding{Name: "Speed", Value: fmt.Sprintf("%.0f Mbps down, %.0f Mbps up", down, up)}
 	if down < 25 || up < 3 {
@@ -231,16 +237,21 @@ func speedFindings(ctx context.Context) []finding {
 }
 
 // measureSpeed runs four transfers at once and returns megabits per second. The
-// first second is ignored because connections start slow.
-func measureSpeed(ctx context.Context, send func(context.Context, *atomic.Int64) error) float64 {
+// first second is ignored because connections start slow. A server that turns
+// some transfers away would make the number wrong, so any error is returned.
+func measureSpeed(ctx context.Context, send func(context.Context, *atomic.Int64) error) (float64, error) {
 	const warmup, length = time.Second, 4 * time.Second
 	ctx, cancel := context.WithTimeout(ctx, warmup+length)
 	defer cancel()
 	var count atomic.Int64
+	failed := make(chan error, 4)
 	for range 4 {
 		go func() {
 			for ctx.Err() == nil {
-				if send(ctx, &count) != nil {
+				if err := send(ctx, &count); err != nil {
+					if ctx.Err() == nil {
+						failed <- err
+					}
 					return
 				}
 			}
@@ -248,8 +259,16 @@ func measureSpeed(ctx context.Context, send func(context.Context, *atomic.Int64)
 	}
 	time.Sleep(warmup)
 	before, start := count.Load(), time.Now()
-	<-ctx.Done()
-	return float64(count.Load()-before) * 8 / 1e6 / time.Since(start).Seconds()
+	select {
+	case err := <-failed:
+		return 0, err
+	case <-ctx.Done():
+	}
+	received := count.Load() - before
+	if received == 0 {
+		return 0, errors.New("nothing was transferred")
+	}
+	return float64(received) * 8 / 1e6 / time.Since(start).Seconds(), nil
 }
 
 func transfer(req *http.Request, count *atomic.Int64) error {
@@ -258,6 +277,9 @@ func transfer(req *http.Request, count *atomic.Int64) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return errBusy
+	}
 	if resp.StatusCode != http.StatusOK {
 		return errors.New(resp.Status)
 	}

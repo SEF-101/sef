@@ -1,0 +1,61 @@
+# sef
+
+A command line tool for the convenient things I do all the time. Works on Mac and Windows.
+
+## Install
+
+Mac:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SEF-101/sef/main/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
+| `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
+| `sef config` | Shows where the settings file is, creating it if needed. |
+| `sef update` | Updates sef to the newest release. |
+
+`repair` and `clean` take `--dry-run` to show what would happen without doing it.
+
+## Settings
+
+Settings stay on your computer, not in this repo. Run `sef config` to find the file.
+
+```json
+{
+  "project_dirs": ["~/code"],
+  "stale_days": 30
+}
+```
+
+`clean` looks in `project_dirs` for `node_modules` in projects with no changes in the last `stale_days` days.
+
+## Develop
+
+Needs [Go](https://go.dev/dl/).
+
+```sh
+go run . repair
+go test ./...
+```
+
+Each command is one file in `cmd/`. To add one, copy `cmd/config.go`, rename it, and change what it does. Fixes for `sef repair` are listed per system in `cmd/repair_darwin.go` and `cmd/repair_windows.go`.
+
+## Release
+
+Push a version tag. GitHub Actions builds every version, publishes the release, and tests both installers.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```

@@ -1,0 +1,177 @@
+package cmd
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// commandTests has one real run for every command. TestEveryCommandIsTested
+// fails when a new command is missing here.
+var commandTests = map[string]func(*testing.T, sefRunner){
+	"checkup": func(t *testing.T, sef sefRunner) {
+		out := sef.run(t, "checkup")
+		mustContain(t, out, "Computer", "Last restart", "Disk", "Memory", "Busiest apps", "Updates")
+		mustNotContain(t, out, "Couldn't check")
+	},
+	"clean": func(t *testing.T, sef sefRunner) {
+		code := t.TempDir()
+		modules := filepath.Join(code, "old", "node_modules")
+		writeFile(t, filepath.Join(modules, "a", "index.js"), "x")
+		project := filepath.Join(code, "old", "package.json")
+		writeFile(t, project, "{}")
+		old := time.Now().AddDate(0, 0, -60)
+		if err := os.Chtimes(project, old, old); err != nil {
+			t.Fatal(err)
+		}
+		settings, err := json.Marshal(map[string]any{"project_dirs": []string{code}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, sef.configPath(), string(settings))
+
+		mustContain(t, sef.run(t, "clean", "--dry-run"), modules, "nothing was deleted")
+		if _, err := os.Stat(modules); err != nil {
+			t.Fatal("a dry run deleted files")
+		}
+		mustContain(t, sef.run(t, "clean", "--yes"), "Freed")
+		if _, err := os.Stat(modules); !os.IsNotExist(err) {
+			t.Fatal("old node_modules are still there")
+		}
+		if _, err := os.Stat(project); err != nil {
+			t.Fatal("clean deleted the project itself")
+		}
+	},
+	"config": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "config"), sef.configPath())
+		if _, err := os.Stat(sef.configPath()); err != nil {
+			t.Fatal(err)
+		}
+	},
+	"net": func(t *testing.T, sef sefRunner) {
+		out := sef.run(t, "net")
+		mustContain(t, out, "Mbps down", "The connection works")
+	},
+	"repair": func(t *testing.T, sef sefRunner) {
+		for _, f := range fixes {
+			t.Run(f.name, func(t *testing.T) {
+				mustContain(t, sef.run(t, "repair", f.name), "✓ "+f.name)
+			})
+		}
+	},
+	"report": func(t *testing.T, sef sefRunner) {
+		path := filepath.Join(t.TempDir(), "report.html")
+		sef.run(t, "report", "--client", "Pat Lee", "--net", "--no-open", "--out", path)
+		page, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(page), "For Pat Lee", "This computer", "Network", "</html>")
+		mustNotContain(t, string(page), "Local address")
+	},
+	"update": func(t *testing.T, sef sefRunner) {
+		// An old copy must replace itself with the newest published release.
+		old := sefRunner{buildSef(t, "0.0.1"), sef.home}
+		mustContain(t, old.run(t, "update"), "Updated 0.0.1")
+		mustNotContain(t, old.run(t, "--version"), "0.0.1")
+	},
+}
+
+func TestEveryCommandIsTested(t *testing.T) {
+	for _, c := range rootCmd.Commands() {
+		if c.Name() == "help" || c.Name() == "completion" {
+			continue // these come with Cobra
+		}
+		if commandTests[c.Name()] == nil {
+			t.Errorf("sef %s has no test: add one to commandTests", c.Name())
+		}
+	}
+}
+
+// TestCommands runs every command for real. It restarts the Dock, clears caches
+// and so on, so it only runs on GitHub's throwaway machines.
+func TestCommands(t *testing.T) {
+	if os.Getenv("SEF_TEST_COMMANDS") == "" {
+		t.Skip("changes the computer; set SEF_TEST_COMMANDS=1 to run it anyway")
+	}
+	binary := buildSef(t, "dev")
+	for name, test := range commandTests {
+		t.Run(name, func(t *testing.T) { test(t, sefRunner{binary, t.TempDir()}) })
+	}
+}
+
+// sefRunner runs a built copy of sef with its own empty home folder.
+type sefRunner struct{ binary, home string }
+
+func (s sefRunner) configPath() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(s.home, "sef", "config.json")
+	}
+	return filepath.Join(s.home, ".config", "sef", "config.json")
+}
+
+func (s sefRunner) run(t *testing.T, args ...string) string {
+	t.Helper()
+	// A file rather than a pipe: a restarted Explorer would hold a pipe open forever.
+	log, err := os.Create(filepath.Join(t.TempDir(), "output.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	c := exec.Command(s.binary, args...)
+	c.Stdout, c.Stderr = log, log
+	c.Env = append(os.Environ(), "HOME="+s.home, "AppData="+s.home)
+	runErr := c.Run()
+	out, err := os.ReadFile(log.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("sef %s\n%s", strings.Join(args, " "), out)
+	if runErr != nil {
+		t.Fatalf("sef %s: %v", strings.Join(args, " "), runErr)
+	}
+	return string(out)
+}
+
+func buildSef(t *testing.T, version string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sef.exe")
+	build := exec.Command("go", "build", "-ldflags", "-X github.com/SEF-101/sef/cmd.version="+version, "-o", path, "..")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return path
+}
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustContain(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(text, want) {
+			t.Errorf("output is missing %q", want)
+		}
+	}
+}
+
+func mustNotContain(t *testing.T, text string, unwanted ...string) {
+	t.Helper()
+	for _, bad := range unwanted {
+		if strings.Contains(text, bad) {
+			t.Errorf("output should not contain %q", bad)
+		}
+	}
+}

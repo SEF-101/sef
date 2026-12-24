@@ -54,7 +54,9 @@ go run . repair
 go test ./...
 ```
 
-Each command is one file in `cmd/`. To add one, copy `cmd/config.go`, rename it, and change what it does. Fixes for `sef repair` are listed per system in `cmd/repair_darwin.go` and `cmd/repair_windows.go`.
+Each command is one file in `cmd/`. To add one, copy `cmd/config.go`, rename it, and change what it does. Then add a run of it to `commandTests` in `cmd/commands_test.go`; the tests fail until you do. Fixes for `sef repair` are listed per system in `cmd/repair_darwin.go` and `cmd/repair_windows.go`.
+
+Every push runs all the commands for real on GitHub's Mac and Windows machines, and a release only goes out if they pass.
 
 ## Release
 

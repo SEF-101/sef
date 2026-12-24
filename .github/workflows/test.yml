@@ -3,6 +3,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -19,8 +20,7 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
-      - run: go run . repair dns --dry-run
-      - run: go run . clean --dry-run
-      - run: go run . checkup
-      - run: go run . net
-      - run: go run . report --client Test --no-open
+      # Runs every sef command for real. Safe here because the machine is thrown away.
+      - run: go test ./cmd -run TestCommands -count=1 -v
+        env:
+          SEF_TEST_COMMANDS: "1"

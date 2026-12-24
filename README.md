@@ -30,7 +30,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 
 `repair` and `clean` take `--dry-run` to show what would happen without doing it.
 
-`net` measures speed with Cloudflare's speed test. Reports leave out IP addresses.
+`net` measures speed with Apple's speed test service. Reports leave out IP addresses.
 
 ## Settings
 

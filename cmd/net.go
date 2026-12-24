@@ -15,7 +15,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const speedHost = "https://speed.cloudflare.com"
+// speedHost is the service behind the networkQuality tool on Macs. Cloudflare's
+// allows only a few tests an hour.
+const speedHost = "https://mensura.cdn-apple.com/api/v1/gm"
 
 var errBusy = errors.New("the speed test service is turning tests away")
 
@@ -46,7 +48,7 @@ func init() {
 		Short: "Check Wi-Fi and internet, and find where a problem is",
 		Long: "Check the Wi-Fi signal, router, internet and speed, then say whether a problem is\n" +
 			"the computer, the router or the internet provider.\n\n" +
-			"The speed test uses Cloudflare. It takes about 10 seconds and can use a few hundred\n" +
+			"The speed test uses Apple's servers. It takes about 10 seconds and can use a few hundred\n" +
 			"megabytes on a fast connection. Skip it with --quick.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -206,7 +208,7 @@ func measureReach(ctx context.Context) reach {
 
 func speedFindings(ctx context.Context, host string) []finding {
 	down, downErr := measureSpeed(ctx, func(ctx context.Context, count *atomic.Int64) error {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, host+"/__down?bytes=25000000", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, host+"/large", nil)
 		if err != nil {
 			return err
 		}
@@ -214,7 +216,7 @@ func speedFindings(ctx context.Context, host string) []finding {
 	})
 	up, upErr := measureSpeed(ctx, func(ctx context.Context, count *atomic.Int64) error {
 		body := &counter{io.LimitReader(zeros{}, 10_000_000), count}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/__up", body)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/slurp", body)
 		if err != nil {
 			return err
 		}

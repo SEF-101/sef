@@ -55,8 +55,7 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	},
 	"net": func(t *testing.T, sef sefRunner) {
 		out := sef.run(t, "net")
-		// The speed itself is up to Cloudflare, so TestSpeed covers measuring it.
-		mustContain(t, out, "Speed", "The connection works")
+		mustContain(t, out, "Mbps down", "The connection works")
 	},
 	"repair": func(t *testing.T, sef sefRunner) {
 		for _, f := range fixes {

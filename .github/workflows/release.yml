@@ -1,0 +1,46 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Install the release the way a person would, on both systems.
+  install:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'macOS'
+        run: |
+          sh install.sh
+          "$HOME/.local/bin/sef" --version
+          "$HOME/.local/bin/sef" update
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-Content install.ps1 -Raw | Invoke-Expression
+          sef --version
+          if ($LASTEXITCODE) { exit 1 }
+          sef update
+          if ($LASTEXITCODE) { exit 1 }

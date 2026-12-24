@@ -1,0 +1,13 @@
+version: 2
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X github.com/SEF-101/sef/cmd.version={{ .Version }}"]
+# Plain programs, not zips. The installers and sef update rely on these names.
+archives:
+  - formats: [binary]
+    name_template: "sef_{{ .Os }}_{{ .Arch }}"
+checksum:
+  name_template: checksums.txt

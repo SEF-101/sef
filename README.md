@@ -25,6 +25,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef checkup` | Checks disk, memory, battery, updates, and what is using the most. Changes nothing. |
 | `sef net` | Checks Wi-Fi, router, internet and speed, and says where a problem is. `--quick` skips the speed test. |
 | `sef report` | Saves a checkup as a SEF-branded page to email or print. Try `sef report --client "Pat Lee" --net`. |
+| `sef brand` | Shows the SEF colors, fonts and logo. `sef brand blue` copies one. |
 | `sef config` | Shows where the settings file is, creating it if needed. |
 | `sef update` | Updates sef to the newest release. |
 

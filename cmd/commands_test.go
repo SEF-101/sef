@@ -14,6 +14,26 @@ import (
 // commandTests has one real run for every command. TestEveryCommandIsTested
 // fails when a new command is missing here.
 var commandTests = map[string]func(*testing.T, sefRunner){
+	"brand": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "brand"), "#5F98E7", "Anton")
+		mustContain(t, sef.run(t, "brand", "blue"), "#5F98E7")
+		read := exec.Command("pbpaste")
+		if runtime.GOOS == "windows" {
+			read = exec.Command("powershell", "-NoProfile", "-Command", "Get-Clipboard")
+		}
+		copied, err := read.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(copied)); got != "#5F98E7" {
+			t.Errorf("clipboard has %q", got)
+		}
+		logo := filepath.Join(t.TempDir(), "logo.svg")
+		sef.run(t, "brand", "logo", "--out", logo)
+		if saved, err := os.ReadFile(logo); err != nil || string(saved) != wordmarkSVG {
+			t.Errorf("saved logo is wrong: %v", err)
+		}
+	},
 	"checkup": func(t *testing.T, sef sefRunner) {
 		out := sef.run(t, "checkup")
 		mustContain(t, out, "Computer", "Last restart", "Disk", "Memory", "Busiest apps", "Updates")

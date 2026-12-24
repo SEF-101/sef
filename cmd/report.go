@@ -23,11 +23,13 @@ var reportHTML string
 var reportTemplate = template.Must(template.New("report").Parse(reportHTML))
 
 type reportData struct {
-	Client  string
-	Date    string
-	Summary string
-	Fix     []finding
-	Groups  []reportGroup
+	// Wordmark is the outline of the logo.
+	Wordmark string
+	Client   string
+	Date     string
+	Summary  string
+	Fix      []finding
+	Groups   []reportGroup
 }
 
 type reportGroup struct {
@@ -89,7 +91,7 @@ func init() {
 }
 
 func newReport(client string, now time.Time, groups []reportGroup) reportData {
-	data := reportData{Client: client, Date: now.Format("January 2, 2006")}
+	data := reportData{Wordmark: wordmarkPath(), Client: client, Date: now.Format("January 2, 2006")}
 	var all []finding
 	for _, g := range groups {
 		var public []finding

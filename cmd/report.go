@@ -1,0 +1,152 @@
+package cmd
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+)
+
+//go:embed report.html
+var reportHTML string
+
+var reportTemplate = template.Must(template.New("report").Parse(reportHTML))
+
+type reportData struct {
+	Client  string
+	Date    string
+	Summary string
+	Fix     []finding
+	Groups  []reportGroup
+}
+
+type reportGroup struct {
+	Title string
+	Rows  []finding
+}
+
+// Label and Class are how the report shows a finding's status.
+func (f finding) Label() string {
+	return [...]string{"Good", "Needs attention", "Fix now", "", "Not checked"}[f.Status]
+}
+
+func (f finding) Class() string {
+	return [...]string{"good", "warn", "bad", "info", "unknown"}[f.Status]
+}
+
+func init() {
+	var client, file string
+	var withNet, noOpen bool
+
+	report := &cobra.Command{
+		Use:   "report",
+		Short: "Save a checkup as a SEF-branded page to give a client",
+		Long: "Run a checkup and save it as a SEF-branded web page that can be emailed or printed.\n" +
+			"IP addresses are left out. The page does list the apps using the most power and memory.",
+		Example: "  sef report --client \"Pat Lee\" --net",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(checkupChecks) == 0 {
+				return fmt.Errorf("report does not work on %s yet", runtime.GOOS)
+			}
+			ctx, cancel := context.WithTimeout(cmd.Context(), checkupTimeout)
+			defer cancel()
+			out := cmd.OutOrStdout()
+			show := func(f []finding) { printFindings(out, f) }
+
+			fmt.Fprint(out, "Checking this computer. Looking for updates can take a minute.\n\n")
+			groups := []reportGroup{{"This computer", runChecks(ctx, checkupChecks, show)}}
+			if withNet {
+				groups = append(groups, reportGroup{"Network", checkNet(ctx, true, show)})
+			}
+
+			path, err := saveReport(file, newReport(client, time.Now(), groups))
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "\nSaved %s\n", path)
+			if noOpen {
+				return nil
+			}
+			return openFile(path)
+		},
+	}
+	report.Flags().StringVarP(&client, "client", "c", "", "name to put on the report")
+	report.Flags().StringVarP(&file, "out", "o", "", "where to save it (default: a dated file in this folder)")
+	report.Flags().BoolVar(&withNet, "net", false, "include the network checks and speed test")
+	report.Flags().BoolVar(&noOpen, "no-open", false, "save it without opening it")
+	rootCmd.AddCommand(report)
+}
+
+func newReport(client string, now time.Time, groups []reportGroup) reportData {
+	data := reportData{Client: client, Date: now.Format("January 2, 2006")}
+	var all []finding
+	for _, g := range groups {
+		var public []finding
+		for _, f := range g.Rows {
+			if f.Private {
+				continue
+			}
+			public = append(public, f)
+			// The most urgent go first.
+			if f.Status == bad {
+				data.Fix = append(data.Fix, f)
+			}
+		}
+		all = append(all, public...)
+		data.Groups = append(data.Groups, reportGroup{g.Title, public})
+	}
+	for _, f := range all {
+		if f.Status == warn {
+			data.Fix = append(data.Fix, f)
+		}
+	}
+	data.Summary = summary(all)
+	return data
+}
+
+// saveReport writes the page without ever replacing an existing file.
+func saveReport(path string, data reportData) (string, error) {
+	var page strings.Builder
+	if err := reportTemplate.Execute(&page, data); err != nil {
+		return "", err
+	}
+	named := path != ""
+	if !named {
+		path = "sef-report-" + time.Now().Format("2006-01-02") + ".html"
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	base := strings.TrimSuffix(path, ".html")
+	for n := 2; ; n++ {
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) && !named {
+			path = fmt.Sprintf("%s-%d.html", base, n)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = file.WriteString(page.String())
+		return path, errors.Join(err, file.Close())
+	}
+}
+
+func openFile(path string) error {
+	if runtime.GOOS == "windows" {
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", path).Run()
+	}
+	return exec.Command("open", path).Run()
+}

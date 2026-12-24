@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer checkup{{with .Client}} for {{.}}{{end}} | SEF</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Lato:wght@400;700&display=swap">
+<style>
+/* Values come from the SEF design system. The wordmark is always brand-blue. */
+:root {
+  --brand-blue: #5f98e7; --primary: #3b82f6; --link: #93c5fd; --success: #22c55e; --danger: #ef4444;
+  --page: #0b0b0e; --card: rgba(255, 255, 255, 0.02); --line: rgba(255, 255, 255, 0.10);
+  --strong: #ffffff; --body: #a1a1aa; --tagline: #7c7c88;
+  --display: Anton, Impact, "Arial Narrow", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--page); color: var(--body); font: 16px/1.5 Lato, "Helvetica Neue", Arial, sans-serif; padding: 64px 16px; }
+main { max-width: 760px; margin: 0 auto; }
+.wordmark { display: block; height: 64px; overflow: visible; fill: var(--brand-blue);
+  filter: drop-shadow(0 0 4px rgba(95, 152, 231, 0.65)) drop-shadow(0 0 14px rgba(59, 130, 246, 0.5)); }
+.tagline { margin-top: 16px; font-size: 12px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--tagline); }
+.tagline b { color: var(--brand-blue); }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: 0.025em; }
+h1 { margin-top: 64px; font-size: 48px; line-height: 1; color: var(--primary); }
+h1::after { content: ""; display: block; width: 64px; height: 4px; margin-top: 16px; background: var(--primary); }
+.meta { margin-top: 24px; }
+.summary { margin-top: 8px; font-size: 18px; line-height: 1.625; color: var(--strong); }
+h2 { margin: 48px 0 16px; font-size: 36px; line-height: 1.1; color: var(--strong); }
+.fix { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 24px; margin-top: 16px; break-inside: avoid; }
+.fix h3 { font-size: 24px; line-height: 1.33; color: var(--strong); }
+.fix .advice { margin-top: 8px; color: var(--strong); }
+.rows { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 0 24px; }
+.row { display: flex; gap: 8px 24px; align-items: baseline; padding: 16px 0; break-inside: avoid; }
+.row + .row { border-top: 1px solid var(--line); }
+.row dt { flex: 0 0 130px; font-weight: 700; color: var(--strong); }
+.row dd { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row .status { flex: none; font-size: 12px; font-weight: 700; }
+.good { color: var(--success); } .warn { color: var(--link); } .bad { color: var(--danger); } .unknown { color: var(--body); }
+footer { margin-top: 48px; }
+footer a { color: var(--link); }
+@media (max-width: 560px) {
+  h1 { font-size: 36px; } h2 { font-size: 28px; }
+  .row { flex-wrap: wrap; } .row dt { flex: 1; } .row dd { order: 3; flex: 0 0 100%; } .row .status { order: 2; }
+}
+@media print {
+  :root { --page: #fff; --card: #fff; --line: #d4d4d8; --strong: #18181b; --body: #3f3f46; --tagline: #52525b; --link: #1d4ed8; --success: #15803d; --danger: #b91c1c; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body { padding: 0; }
+  .wordmark { filter: none; }
+  h1 { margin-top: 32px; } h2 { margin-top: 32px; break-after: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg class="wordmark" viewBox="0 0 125.4 87.5" role="img" aria-label="SEF"><path d="M22.2 87.5Q10.4 87.5 5.2 81.6Q0.0 75.8 0.0 63.0L0.0 54.6L17.0 54.6L17.0 65.3Q17.0 68.3 17.9 70.0Q18.8 71.7 21.0 71.7Q23.4 71.7 24.3 70.3Q25.2 68.9 25.2 65.8Q25.2 61.9 24.4 59.2Q23.6 56.5 21.7 54.1Q19.8 51.7 16.4 48.5L8.6 41.2Q0.0 33.0 0.0 22.5Q0.0 11.5 5.1 5.8Q10.2 0.0 19.9 0.0Q31.7 0.0 36.6 6.3Q41.6 12.6 41.6 25.4L24.1 25.4L24.1 19.5Q24.1 17.8 23.1 16.8Q22.1 15.8 20.4 15.8Q18.4 15.8 17.4 17.0Q16.5 18.1 16.5 19.9Q16.5 21.7 17.4 23.8Q18.4 25.9 21.3 28.7L31.2 38.2Q34.2 41.0 36.7 44.2Q39.2 47.3 40.7 51.5Q42.2 55.7 42.2 61.7Q42.2 73.8 37.7 80.6Q33.3 87.5 22.2 87.5ZM48.9 86.7L48.9 0.8L83.3 0.8L83.3 17.4L66.4 17.4L66.4 34.1L82.6 34.1L82.6 50.3L66.4 50.3L66.4 70.0L84.4 70.0L84.4 86.7ZM91.1 86.7L91.1 0.8L125.4 0.8L125.4 17.5L108.3 17.5L108.3 31.2L124.6 31.2L124.6 47.8L108.3 47.8L108.3 86.7Z"/></svg>
+<p class="tagline"><b>S</b>oftware &amp; <b>E</b>lectronics <b>F</b>irm</p>
+<h1>Computer checkup</h1>
+<p class="meta">{{with .Client}}For {{.}}, {{end}}{{.Date}}</p>
+<p class="summary">{{.Summary}}</p>
+</header>
+{{if .Fix}}<section>
+<h2>What to fix</h2>
+{{range .Fix}}<article class="fix">
+<h3>{{.Name}}</h3>
+<p>{{.Value}}</p>
+{{with .Advice}}<p class="advice">{{.}}</p>{{end}}
+</article>
+{{end}}</section>
+{{end}}{{range .Groups}}<section>
+<h2>{{.Title}}</h2>
+<dl class="rows">
+{{range .Rows}}<div class="row"><dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{if .Label}}<dd class="status {{.Class}}">{{.Label}}</dd>{{end}}</div>
+{{end}}</dl>
+</section>
+{{end}}<footer><p>Questions about any of this? <a href="https://sef101.com">sef101.com</a></p></footer>
+</main>
+</body>
+</html>

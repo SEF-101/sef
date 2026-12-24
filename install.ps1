@@ -14,6 +14,28 @@
         default { throw "Unsupported processor: $cpu" }
     }
 
+    # The SEF wordmark: Anton, always #5F98E7. Drawn with # ^ _ because old PowerShell
+    # misreads block characters in scripts.
+    if (-not $env:NO_COLOR) {
+        $art = @(
+            '   _####_  ####### #######'
+            '  ###^^### ####^^^ ####^^^'
+            '  ###_ ^^^ ####    ####'
+            '   ^###_   ######  ######'
+            '     ^###_ ####^^  ####^^'
+            '  ###  ### ####    ####'
+            '  ###__### ####___ ####'
+            '   ^####^  ####### ####'
+        ) -join "`n"
+        $art = $art.Replace('#', [string][char]0x2588).Replace('^', [string][char]0x2580).Replace('_', [string][char]0x2584)
+        if ($Host.UI.SupportsVirtualTerminal) {
+            $esc = [char]27
+            Write-Host "`n${esc}[38;2;95;152;231m${art}${esc}[0m`n"
+        } else {
+            Write-Host "`n$art`n" -ForegroundColor Blue
+        }
+    }
+
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
     New-Item -ItemType Directory $tmp | Out-Null
     try {

@@ -2,6 +2,26 @@
 # Installs sef on a Mac: curl -fsSL https://raw.githubusercontent.com/SEF-101/sef/main/install.sh | sh
 set -eu
 
+# The SEF wordmark: Anton, always #5F98E7.
+wordmark() {
+	if [ ! -t 1 ] || [ -n "${NO_COLOR:-}" ]; then return; fi
+	case "${COLORTERM:-}" in
+		truecolor | 24bit) printf '\n\033[38;2;95;152;231m' ;;
+		*) printf '\n\033[38;5;68m' ;; # closest blue in older terminals
+	esac
+	cat <<'EOF'
+   ▄████▄  ███████ ███████
+  ███▀▀███ ████▀▀▀ ████▀▀▀
+  ███▄ ▀▀▀ ████    ████
+   ▀███▄   ██████  ██████
+     ▀███▄ ████▀▀  ████▀▀
+  ███  ███ ████    ████
+  ███▄▄███ ████▄▄▄ ████
+   ▀████▀  ███████ ████
+EOF
+	printf '\033[0m\n'
+}
+
 main() {
 	base="https://github.com/SEF-101/sef/releases/latest/download"
 	dir="$HOME/.local/bin"
@@ -16,6 +36,7 @@ main() {
 		*) echo "Unsupported Mac: $(uname -m)" >&2; exit 1 ;;
 	esac
 
+	wordmark
 	tmp="$(mktemp -d)"
 	trap 'rm -rf "$tmp"' EXIT
 	echo "Downloading sef..."

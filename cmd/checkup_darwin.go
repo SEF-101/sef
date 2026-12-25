@@ -138,12 +138,13 @@ func checkBattery(ctx context.Context) ([]finding, error) {
 	return nil, nil // a desktop Mac
 }
 
-func checkProcesses(ctx context.Context) ([]finding, error) {
+// runningApps is every program that's running, with its share of the whole processor.
+func runningApps(ctx context.Context) ([]process, error) {
 	text, err := output(ctx, "ps", "-Aceo", "pcpu=,rss=,comm=")
 	if err != nil {
 		return nil, err
 	}
-	return judgeProcesses(parseProcesses(text, runtime.NumCPU())), nil
+	return parseProcesses(text, runtime.NumCPU()), nil
 }
 
 // parseProcesses reads ps output, where CPU is a share of one core and memory is in KiB.

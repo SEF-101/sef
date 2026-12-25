@@ -90,7 +90,8 @@ $used = Get-CimInstance -Namespace root/wmi BatteryCycleCount -ErrorAction Silen
 	return []finding{judgeBattery(int(min(100, b.Full*100/b.Designed)), b.Cycles)}, nil
 }
 
-func checkProcesses(ctx context.Context) ([]finding, error) {
+// runningApps is every program that's running, with its share of the whole processor.
+func runningApps(ctx context.Context) ([]process, error) {
 	var list []struct {
 		Name   string
 		CPU    float64
@@ -111,7 +112,7 @@ ConvertTo-Json @($p)`, os.Getpid()), &list)
 	for _, p := range list {
 		running = append(running, process{copyNumber.ReplaceAllString(p.Name, ""), p.CPU / float64(runtime.NumCPU()), p.Memory})
 	}
-	return judgeProcesses(running), nil
+	return running, nil
 }
 
 // updatesPage is where the system installs its own updates.

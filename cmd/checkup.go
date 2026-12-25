@@ -282,8 +282,13 @@ type process struct {
 	memory int64
 }
 
-// judgeProcesses adds up processes by app and names the biggest users.
-func judgeProcesses(running []process) []finding {
+func checkProcesses(ctx context.Context) ([]finding, error) {
+	running, err := runningApps(ctx)
+	return judgeProcesses(running), err
+}
+
+// addUpApps adds up processes that belong to the same app.
+func addUpApps(running []process) []*process {
 	byName := map[string]*process{}
 	var apps []*process
 	for _, p := range running {
@@ -296,6 +301,12 @@ func judgeProcesses(running []process) []finding {
 		app.cpu += p.cpu
 		app.memory += p.memory
 	}
+	return apps
+}
+
+// judgeProcesses names the apps that use the most.
+func judgeProcesses(running []process) []finding {
+	apps := addUpApps(running)
 	if len(apps) == 0 {
 		return nil
 	}

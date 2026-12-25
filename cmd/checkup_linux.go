@@ -139,7 +139,8 @@ func checkBattery(context.Context) ([]finding, error) {
 	return []finding{judgeBattery(int(min(100, full*100/made)), cycles)}, nil
 }
 
-func checkProcesses(ctx context.Context) ([]finding, error) {
+// runningApps is every program that's running, with its share of the whole processor.
+func runningApps(ctx context.Context) ([]process, error) {
 	before, beforeTotal := snapshot()
 	select {
 	case <-ctx.Done():
@@ -156,7 +157,7 @@ func checkProcesses(ctx context.Context) ([]finding, error) {
 			running = append(running, process{p.name, max(0, p.cpu-old.cpu) / (total - beforeTotal) * 100, p.memory})
 		}
 	}
-	return judgeProcesses(running), nil
+	return running, nil
 }
 
 // snapshot is every program with the processor time it has used so far, and how much

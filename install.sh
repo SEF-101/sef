@@ -6,9 +6,10 @@ set -eu
 wordmark() {
 	if [ ! -t 1 ] || [ -n "${NO_COLOR:-}" ]; then return; fi
 	case "${COLORTERM:-}" in
-		truecolor | 24bit) printf '\n\033[38;2;95;152;231m' ;;
-		*) printf '\n\033[38;5;68m' ;; # closest blue in older terminals
+		truecolor | 24bit) blue='\033[38;2;95;152;231m' gray='\033[38;2;124;124;136m' ;;
+		*) blue='\033[38;5;68m' gray='\033[38;5;102m' ;; # closest in older terminals
 	esac
+	printf "\n$blue"
 	cat <<'EOF'
    ▄████▄  ███████ ███████
   ███▀▀███ ████▀▀▀ ████▀▀▀
@@ -19,7 +20,7 @@ wordmark() {
   ███▄▄███ ████▄▄▄ ████
    ▀████▀  ███████ ████
 EOF
-	printf '\033[0m\n'
+	printf "\n${blue}S${gray}OFTWARE & ${blue}E${gray}LECTRONICS ${blue}F${gray}IRM\033[0m\n\n"
 }
 
 # Ubuntu comes with wget but not always curl.

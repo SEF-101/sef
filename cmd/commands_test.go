@@ -22,7 +22,7 @@ import (
 // fails when a new command is missing here.
 var commandTests = map[string]func(*testing.T, sefRunner){
 	"brand": func(t *testing.T, sef sefRunner) {
-		mustContain(t, sef.run(t, "brand"), "#5F98E7", "Anton")
+		mustContain(t, sef.run(t, "brand"), "SOFTWARE & ELECTRONICS FIRM", "#5F98E7", "Anton")
 		mustContain(t, sef.run(t, "brand", "blue"), "#5F98E7")
 		read := exec.Command("pbpaste")
 		if runtime.GOOS == "windows" {

@@ -30,9 +30,16 @@
         $art = $art.Replace('#', [string][char]0x2588).Replace('^', [string][char]0x2580).Replace('_', [string][char]0x2584)
         if ($Host.UI.SupportsVirtualTerminal) {
             $esc = [char]27
-            Write-Host "`n${esc}[38;2;95;152;231m${art}${esc}[0m`n"
+            $blue = "${esc}[38;2;95;152;231m"
+            $gray = "${esc}[38;2;124;124;136m"
+            Write-Host "`n${blue}${art}`n`n${blue}S${gray}OFTWARE & ${blue}E${gray}LECTRONICS ${blue}F${gray}IRM${esc}[0m`n"
         } else {
             Write-Host "`n$art`n" -ForegroundColor Blue
+            foreach ($word in 'SOFTWARE & ', 'ELECTRONICS ', 'FIRM') {
+                Write-Host $word.Substring(0, 1) -ForegroundColor Blue -NoNewline
+                Write-Host $word.Substring(1) -ForegroundColor DarkGray -NoNewline
+            }
+            Write-Host "`n"
         }
     }
 

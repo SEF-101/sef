@@ -22,8 +22,9 @@ var wordmarkSVG string
 var wordmarkText string
 
 const (
-	brandBlue = "#5F98E7"
-	fontsURL  = "https://fonts.googleapis.com/css2?family=Anton&family=Lato:wght@300;400;700&display=swap"
+	brandBlue   = "#5F98E7"
+	taglineGray = "#7C7C88"
+	fontsURL    = "https://fonts.googleapis.com/css2?family=Anton&family=Lato:wght@300;400;700&display=swap"
 )
 
 type brandColor struct{ name, hex, use string }
@@ -41,7 +42,7 @@ var brandColors = []brandColor{
 	{"border", "#1E1E2A", "Hairlines"},
 	{"text-strong", "#FFFFFF", "Headings, never the wordmark"},
 	{"text-body", "#A1A1AA", "Body text"},
-	{"tagline-gray", "#7C7C88", "The tagline under the wordmark"},
+	{"tagline-gray", taglineGray, "The tagline under the wordmark"},
 	{"success", "#22C55E", "Success"},
 	{"danger", "#EF4444", "Errors"},
 }
@@ -115,7 +116,11 @@ func brandSheet(paint ui.Painter) string {
 	for _, line := range strings.Split(strings.TrimRight(wordmarkText, "\n"), "\n") {
 		sheet.WriteString(paint.Text(brandBlue, line) + "\n")
 	}
-	sheet.WriteString("\nColors\n")
+	sheet.WriteString("\n")
+	for _, word := range []string{"SOFTWARE & ", "ELECTRONICS ", "FIRM"} {
+		sheet.WriteString(paint.Text(brandBlue, word[:1]) + paint.Text(taglineGray, word[1:]))
+	}
+	sheet.WriteString("\n\nColors\n")
 	for _, c := range brandColors {
 		fmt.Fprintf(&sheet, "  %s%-15s %s  %s\n", paint.Swatch(c.hex), c.name, c.hex, c.use)
 	}

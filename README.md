@@ -1,14 +1,16 @@
 # sef
 
-A command line tool for the convenient things I do all the time. Works on Mac and Windows.
+A command line tool for the convenient things I do all the time. Works on Mac, Windows and Linux.
 
 ## Install
 
-Mac:
+Mac and Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/SEF-101/sef/main/install.sh | sh
 ```
+
+On Linux without `curl`, use `wget -qO- https://raw.githubusercontent.com/SEF-101/sef/main/install.sh | sh`. Linux support is made for Ubuntu and Debian, and systems based on them.
 
 Windows, in PowerShell:
 
@@ -22,10 +24,10 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | --- | --- |
 | `sef` | Shows a menu of everything below. Use the arrow keys, or type to search. |
 | `sef tuneup` | Checks the computer, offers to clear caches, old files and startup items and to fix security problems, then saves a before and after report. Asks before every change. Try `sef tuneup --client "Pat Lee"`. |
-| `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. `--save office` saves your picks as a bundle, and `--bundle office` installs it. Uses Homebrew on Mac and winget on Windows. |
-| `sef upgrade` | Lists apps with a newer version and updates the ones you pick. `sef upgrade zoom` updates one. Uses Homebrew on Mac and winget on Windows. |
-| `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. Videos and HEIC photos on Windows need `sef setup ffmpeg` first. |
-| `sef convert` | Saves copies that open anywhere: iPhone photos (HEIC) become JPG, and videos become MP4. `--to png` or `--to pdf` makes something else, and several pictures go in one PDF. Windows needs `sef setup ffmpeg` first for HEIC and videos. |
+| `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. `--save office` saves your picks as a bundle, and `--bundle office` installs it. Uses Homebrew on Mac, winget on Windows, and Flathub and apt on Linux. |
+| `sef upgrade` | Lists apps with a newer version and updates the ones you pick. `sef upgrade zoom` updates one. Uses Homebrew on Mac, winget on Windows, and Flathub and apt on Linux. |
+| `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. On Windows and Linux, videos need `sef setup ffmpeg` first. HEIC photos need it too on Windows, and `sef setup heic` on Linux. |
+| `sef convert` | Saves copies that open anywhere: iPhone photos (HEIC) become JPG, and videos become MP4. `--to png` or `--to pdf` makes something else, and several pictures go in one PDF. Windows and Linux need the same extras as `shrink`. |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
 | `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
 | `sef space` | Shows what is filling the disk, biggest first, and what grew since an earlier scan. `sef space ~/Downloads` looks inside one folder. `--old` lists big files not changed in a year, `--duplicates` lists identical ones, and `--trash` lets you pick files to move to the Trash. Files inside apps and code projects are never offered by `--old` or `--duplicates`. |
@@ -73,13 +75,13 @@ go run . repair
 go test ./...
 ```
 
-Each command is one file in `cmd/`. To add one, copy `cmd/config.go`, rename it, and change what it does. Then add a run of it to `commandTests` in `cmd/commands_test.go`; the tests fail until you do. Apps for `sef setup` are listed in `cmd/setup_apps.go`. Fixes for `sef repair` are listed per system in `cmd/repair_darwin.go` and `cmd/repair_windows.go`.
+Each command is one file in `cmd/`. To add one, copy `cmd/config.go`, rename it, and change what it does. Then add a run of it to `commandTests` in `cmd/commands_test.go`; the tests fail until you do. Apps for `sef setup` are listed in `cmd/setup_apps.go`. Fixes for `sef repair` are listed per system in `cmd/repair_darwin.go`, `cmd/repair_windows.go` and `cmd/repair_linux.go`.
 
-Every push runs all the commands for real on GitHub's Mac and Windows machines, and a release only goes out if they pass.
+Every push runs all the commands for real on GitHub's Mac, Windows and Linux machines, and a release only goes out if they pass.
 
 ## Release
 
-Push a version tag. GitHub Actions builds every version, publishes the release, and tests both installers.
+Push a version tag. GitHub Actions builds every version, publishes the release, and tests the installers.
 
 ```sh
 git tag v0.1.0

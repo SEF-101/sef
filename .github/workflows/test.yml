@@ -30,6 +30,16 @@ jobs:
         run: go vet ./...
       - if: matrix.part == '2/2' || matrix.part == '3/3'
         run: go test ./...
+      # These hold over a million files that no ordinary computer has, and sef space would
+      # read them all. The rest of the disk is still scanned for real.
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory C:/aside | Out-Null
+          foreach ($dir in 'C:/Program Files/Microsoft Visual Studio', 'C:/Program Files (x86)/Android', 'C:/Program Files (x86)/Windows Kits') {
+            try { Move-Item $dir C:/aside -ErrorAction Stop; "moved $dir" } catch { "left $dir where it is: $_" }
+          }
+          exit 0
       # Runs every sef command for real. Safe here because the machine is thrown away.
       - run: go test ./cmd -run TestCommands -count=1 -v
         env:

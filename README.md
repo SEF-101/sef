@@ -26,26 +26,35 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef tuneup` | Checks the computer, offers to clear caches, old files and startup items and to fix security problems, then saves a before and after report. Asks before every change. Try `sef tuneup --client "Pat Lee"`. |
 | `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. `--save office` saves your picks as a bundle, and `--bundle office` installs it. Uses Homebrew on Mac, winget on Windows, and Flathub and apt on Linux. |
 | `sef upgrade` | Lists apps with a newer version and updates the ones you pick. `sef upgrade zoom` updates one. Uses Homebrew on Mac, winget on Windows, and Flathub and apt on Linux. |
+| `sef remove` | Uninstalls the apps you pick, then lists the settings and saved data they left behind and asks before moving those to the Trash. `sef remove zoom` goes straight to one. |
 | `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. On Windows and Linux, videos need `sef setup ffmpeg` first. HEIC photos need it too on Windows, and `sef setup heic` on Linux. |
 | `sef convert` | Saves copies that open anywhere: iPhone photos (HEIC) become JPG, and videos become MP4. `--to png` or `--to pdf` makes something else, and several pictures go in one PDF. Windows and Linux need the same extras as `shrink`. |
+| `sef text` | Reads the text in a picture and copies it. On a Mac, `sef text` alone lets you drag a box around part of the screen. On Windows and Linux it reads a picture you copied. Linux needs `sef setup ocr` first. |
+| `sef transcribe` | Writes down what's said in a recording or video, on this computer. `--subtitles` makes subtitles, and `--best` is slower and makes fewer mistakes. The first time, it downloads a free speech model (190 MB, or 574 MB for `--best`). |
+| `sef tidy` | Sorts loose files in Downloads into folders such as Pictures, Documents and Installers, after asking. `sef tidy ~/Desktop` does another folder, and `--undo` puts everything back. |
+| `sef qr` | Makes a QR code for a link or text, as in `sef qr example.com`. `--wifi "Pat's House"` makes one that joins a network, and `--out code.png` saves it as a picture. |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
 | `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
 | `sef space` | Shows what is filling the disk, biggest first, and what grew since an earlier scan. `sef space ~/Downloads` looks inside one folder. `--old` lists big files not changed in a year, `--duplicates` lists identical ones, and `--trash` lets you pick files to move to the Trash. Files inside apps and code projects are never offered by `--old` or `--duplicates`. |
 | `sef startup` | Lists what opens at startup. `sef startup off spotify` turns one off, and `on` turns it back on. |
 | `sef checkup` | Checks health and security, shows what needs attention, and fixes the problems you pick by number. `--all` also shows what's fine. `--save` makes a SEF-branded page to email or print, as in `sef checkup --save --client "Pat Lee" --net`. |
 | `sef checkup battery` | Looks closer at one part: `battery`, `crashes` or `security`. |
+| `sef live` | Shows how busy the processor, memory, disk and internet are, every second, and which apps are using them. |
 | `sef history` | Lists past checkups on this computer and what changed since the last visit. `sef history 3` shows one in full. |
 | `sef secure` | Offers to fix security problems, one question at a time, then checks again. Some fixes open the settings page for you to finish. |
 | `sef specs` | Shows the model, serial number, processor, memory, storage, screens and warranty page. `--copy` copies them, and `--client "Pat Lee"` saves them as a SEF-branded page. |
+| `sef score` | Times the processor, memory and disk and gives one number. A 2024 MacBook Pro (M4) scores 1000. Run it before and after an upgrade to see the difference. |
 | `sef move` | Run it on an old computer: lists the apps to install on the new one with one command, the folders to copy, and what people forget. `--client "Pat Lee"` saves it as a page. |
 | `sef wipe` | Goes through what to do before selling or recycling a computer, then opens the system's screen for erasing. Never erases anything itself. |
 | `sef net` | Checks Wi-Fi, router, internet and speed, and says where a problem is. `--quick` skips the speed test. |
 | `sef brand` | Shows the SEF colors, fonts and logo. `sef brand blue` copies one. |
 | `sef config` | Shows where the settings file is, creating it if needed. |
 | `sef update` | Updates sef to the newest release. |
-| `sef uninstall` | Removes sef, its settings, saved scan and saved checkups, after asking. `--keep-settings` leaves the settings. |
+| `sef uninstall` | Removes sef, its settings and everything it saved for itself, after asking. `--keep-settings` leaves the settings. |
 
-`repair`, `clean`, `setup`, `upgrade`, `secure`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
+`repair`, `clean`, `setup`, `upgrade`, `remove`, `tidy`, `secure`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
+
+`text` and `transcribe` work on your computer and upload nothing. `transcribe` uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), from Homebrew on a Mac and from its own releases elsewhere, and checks every download.
 
 `net` measures speed with Apple's speed test service. Saved pages leave out IP addresses and file names. They do list security problems, so only send one to the person it's about.
 

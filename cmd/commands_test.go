@@ -27,6 +27,8 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		read := exec.Command("pbpaste")
 		if runtime.GOOS == "windows" {
 			read = exec.Command("powershell", "-NoProfile", "-Command", "Get-Clipboard")
+		} else if runtime.GOOS == "linux" {
+			read = exec.Command("xclip", "-selection", "clipboard", "-out")
 		}
 		copied, err := read.Output()
 		if err != nil {
@@ -88,6 +90,9 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		}
 		writeFile(t, filepath.Join(dir, "photo.heic"), string(heic))
 		sef.run(t, "setup", "ffmpeg", "--yes") // for HEIC on Windows, and to make a video
+		if runtime.GOOS == "linux" {
+			sef.run(t, "setup", "heic", "--yes")
+		}
 		sef.run(t, "convert", filepath.Join(dir, "*.heic"))
 		sef.run(t, "convert", filepath.Join(dir, "photo.heic"), "--to", "png")
 		sef.run(t, "shrink", filepath.Join(dir, "photo.jpg"), "--under", "20KB")
@@ -138,6 +143,11 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 				time.Sleep(time.Second)
 			}
 			t.Fatal("the crash never showed up")
+		}
+		if runtime.GOOS == "linux" {
+			asRoot(t, "mkdir -p /var/crash && touch /var/crash/_usr_bin_broken-app.1000.crash")
+			mustContain(t, sef.run(t, "crashes"), "broken-app", "crashed once, last today")
+			return
 		}
 		report := `{"app_name":"Broken App","timestamp":"` + time.Now().Format("2006-01-02 15:04:05.00 -0700") + `","platform":1,"is_first_party":0,"bug_type":"309","name":"Broken App"}` + "\n{}\n"
 		for _, n := range []string{"1", "2", "3"} {
@@ -214,6 +224,11 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		problems := []string{"! Firewall", "! Auto updates"}
 		if runtime.GOOS == "windows" {
 			problems = []string{"! Sign-in", "Change prompts  Programs can", "Remote Desktop"}
+		} else if runtime.GOOS == "linux" {
+			asRoot(t, `ufw disable; echo 'APT::Periodic::Unattended-Upgrade "0";' > /etc/apt/apt.conf.d/20auto-upgrades; systemctl start ssh`)
+			problems = append(problems, "SSH turned on")
+			// Other tests install things, so keep the system from doing that at the same time.
+			defer asRoot(t, "systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service")
 		}
 		mustContain(t, sef.run(t, "secure", "--dry-run"), "nothing was changed")
 		mustContain(t, sef.runWith(t, "", "secure"), "Nothing about security was changed")
@@ -276,6 +291,11 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		app := "keka"
 		if runtime.GOOS == "windows" {
 			app = "putty"
+		} else if runtime.GOOS == "linux" {
+			app = "putty"
+			// This one comes from Flathub, and its files are small.
+			mustContain(t, sef.run(t, "setup", "dropbox", "--yes"), "Installed 1 of 1")
+			mustContain(t, sef.run(t, "setup", "dropbox", "--yes"), "already installed")
 		}
 		mustContain(t, sef.run(t, "setup", "chrome", app, "--dry-run"), "Dry run")
 		mustContain(t, sef.run(t, "setup", app, "--yes"), "Installed 1 of 1", "sef setup "+app)
@@ -346,6 +366,8 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		if runtime.GOOS == "windows" {
 			look = exec.Command("powershell", "-NoProfile", "-Command",
 				"(New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.ExtendedProperty('System.ItemNameDisplay'); $_.Path; $_.Name }")
+		} else if runtime.GOOS == "linux" {
+			look = exec.Command("sh", "-c", "cd '"+sef.home+"/.local/share/Trash' && ls files && cat info/*")
 		}
 		inTrash, err := look.CombinedOutput()
 		t.Logf("in the Trash:\n%s", inTrash)
@@ -373,6 +395,13 @@ Set-ItemProperty $store State 2 -Type DWord`)
 			}
 			writeFile(t, filepath.Join(sef.home, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "Sef Shortcut.lnk"), "x")
 			names = []string{"Sef User", "Sef Everyone", "Sef Old", "Sef Shortcut", "SefStore"}
+		} else if runtime.GOOS == "linux" {
+			entry := func(name string) string { return "[Desktop Entry]\nType=Application\nName=" + name + "\nExec=true\n" }
+			writeFile(t, filepath.Join(sef.home, ".config/autostart/user.desktop"), entry("Sef User"))
+			writeFile(t, filepath.Join(sef.home, ".local/share/applications/added.desktop"), entry("Sef Added"))
+			asRoot(t, "mkdir -p /etc/xdg/autostart && printf '"+strings.ReplaceAll(entry("Sef Everyone"), "\n", "\\n")+"' > /etc/xdg/autostart/sef-everyone.desktop")
+			mustContain(t, sef.run(t, "startup", "on", "Sef Added"), "Sef Added will open")
+			names = []string{"Sef User", "Sef Everyone", "Sef Added"}
 		} else {
 			writeFile(t, filepath.Join(sef.home, "Library", "LaunchAgents", "com.sef.test.plist"), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>Label</key><string>com.sef.test</string>
@@ -502,6 +531,16 @@ Set-ItemProperty $store State 2 -Type DWord`)
 		}
 	},
 	"update": func(t *testing.T, sef sefRunner) {
+		if runtime.GOOS == "linux" {
+			// The first release for Linux can't update from one that has nothing for it.
+			answer, err := http.Head(releasesURL + "/latest/download/" + assetName())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if answer.StatusCode == http.StatusNotFound {
+				t.Skip("the newest release doesn't have Linux yet")
+			}
+		}
 		// An old copy must replace itself with the newest published release.
 		old := sefRunner{buildSef(t, "0.0.1"), sef.home}
 		mustContain(t, old.run(t, "update"), "Updated 0.0.1")
@@ -535,6 +574,24 @@ func checkPackageNames(t *testing.T) {
 				}
 				if err != nil {
 					t.Errorf("winget doesn't have %s: %v\n%s", app.winget, err, lastLines(string(out), 2))
+				}
+				return
+			}
+			if runtime.GOOS == "linux" {
+				if !onFlathub(app.linux) {
+					if err := exec.Command("apt-cache", "show", app.linux).Run(); err != nil {
+						t.Errorf("apt doesn't have %s: %v", app.linux, err)
+					}
+					return
+				}
+				answer, err := http.Get("https://flathub.org/api/v2/appstream/" + app.linux)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				answer.Body.Close()
+				if answer.StatusCode != http.StatusOK {
+					t.Errorf("Flathub doesn't have %s: %s", app.linux, answer.Status)
 				}
 				return
 			}
@@ -649,7 +706,8 @@ func (s sefRunner) runWith(t *testing.T, answers string, args ...string) string 
 	c := exec.Command(s.binary, args...)
 	c.Stdout, c.Stderr = log, log
 	c.Stdin = strings.NewReader(answers)
-	c.Env = append(os.Environ(), "HOME="+s.home, "AppData="+s.home)
+	c.Env = append(os.Environ(), "HOME="+s.home, "AppData="+s.home,
+		"XDG_CONFIG_HOME="+filepath.Join(s.home, ".config"), "XDG_DATA_HOME="+filepath.Join(s.home, ".local", "share"), "XDG_CACHE_HOME="+filepath.Join(s.home, ".cache"))
 	runErr := c.Run()
 	out, err := os.ReadFile(log.Name())
 	if err != nil {
@@ -660,6 +718,14 @@ func (s sefRunner) runWith(t *testing.T, answers string, args ...string) string 
 		t.Fatalf("sef %s: %v", strings.Join(args, " "), runErr)
 	}
 	return string(out)
+}
+
+// asRoot sets something up on GitHub's Linux machines, where sudo asks for nothing.
+func asRoot(t *testing.T, script string) {
+	t.Helper()
+	if out, err := exec.Command("sudo", "sh", "-c", script).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
 }
 
 func buildSef(t *testing.T, version string) string {

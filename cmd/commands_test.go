@@ -94,6 +94,59 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, string(page), "For Pat Lee", "This computer", "Network", "</html>")
 		mustNotContain(t, string(page), "Local address")
 	},
+	"uninstall": func(t *testing.T, sef sefRunner) {
+		t.Setenv("LocalAppData", sef.home)
+		t.Setenv("ZDOTDIR", sef.home)
+		program := filepath.Join(sef.home, ".local", "bin", "sef")
+		if runtime.GOOS == "windows" {
+			program = filepath.Join(sef.home, "Programs", "sef", "sef.exe")
+		}
+		data, err := os.ReadFile(sef.binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, program, string(data))
+		if err := os.Chmod(program, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		powershell := func(script string) string {
+			c := exec.Command("powershell", "-NoProfile", "-Command", script)
+			c.Env = append(os.Environ(), "SEF_DIR="+filepath.Dir(program))
+			out, err := c.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			return string(out)
+		}
+		const readPath = "(Get-Item HKCU:/Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames')"
+		if runtime.GOOS == "windows" {
+			powershell("Set-ItemProperty HKCU:/Environment Path ('%USERPROFILE%/keep;' + $env:SEF_DIR) -Type ExpandString")
+		}
+		installed := sefRunner{program, sef.home}
+		installed.run(t, "config")
+
+		installed.run(t, "uninstall", "--dry-run")
+		for _, path := range []string{program, sef.configPath()} {
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal("a dry run removed something: ", err)
+			}
+		}
+		mustContain(t, installed.run(t, "uninstall", "--yes"), "sef is uninstalled")
+		for _, path := range []string{program, sef.configPath()} {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("%s is still there", path)
+			}
+		}
+		if runtime.GOOS == "windows" {
+			if got := strings.TrimSpace(powershell(readPath)); got != "%USERPROFILE%/keep" {
+				t.Errorf("PATH is now %q", got)
+			}
+			time.Sleep(5 * time.Second)
+			if left, _ := filepath.Glob(filepath.Join(os.TempDir(), "sef-uninstalled-*.exe")); len(left) > 0 {
+				t.Errorf("left behind %v", left)
+			}
+		}
+	},
 	"update": func(t *testing.T, sef sefRunner) {
 		// An old copy must replace itself with the newest published release.
 		old := sefRunner{buildSef(t, "0.0.1"), sef.home}

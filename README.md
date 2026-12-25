@@ -28,8 +28,9 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef brand` | Shows the SEF colors, fonts and logo. `sef brand blue` copies one. |
 | `sef config` | Shows where the settings file is, creating it if needed. |
 | `sef update` | Updates sef to the newest release. |
+| `sef uninstall` | Removes sef and its settings, after asking. `--keep-settings` leaves the settings. |
 
-`repair` and `clean` take `--dry-run` to show what would happen without doing it.
+`repair`, `clean` and `uninstall` take `--dry-run` to show what would happen without doing it.
 
 `net` measures speed with Apple's speed test service. Reports leave out IP addresses.
 

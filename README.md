@@ -27,12 +27,14 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. `--save office` saves your picks as a bundle, and `--bundle office` installs it. Uses Homebrew on Mac, winget on Windows, and Flathub and apt on Linux. |
 | `sef upgrade` | Lists apps with a newer version and updates the ones you pick. `sef upgrade zoom` updates one. Uses Homebrew on Mac, winget on Windows, and Flathub and apt on Linux. |
 | `sef remove` | Uninstalls the apps you pick, then lists the settings and saved data they left behind and asks before moving those to the Trash. `sef remove zoom` goes straight to one. |
+| `sef search` | Finds any file or folder on the whole computer by name, as you type. `sef search budget 2026` prints the matches, `"*.pdf"` finds every PDF, and `--in ~/Documents` looks in one folder. The first time takes a minute or so, and after that it starts right away. |
 | `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. On Windows and Linux, videos need `sef setup ffmpeg` first. HEIC photos need it too on Windows, and `sef setup heic` on Linux. |
 | `sef convert` | Saves copies that open anywhere: iPhone photos (HEIC) become JPG, and videos become MP4. `--to png` or `--to pdf` makes something else, and several pictures go in one PDF. Windows and Linux need the same extras as `shrink`. |
 | `sef text` | Reads the text in a picture and copies it. On a Mac, `sef text` alone lets you drag a box around part of the screen. On Windows and Linux it reads a picture you copied. Linux needs `sef setup ocr` first. |
 | `sef transcribe` | Writes down what's said in a recording or video, on this computer. `--subtitles` makes subtitles, and `--best` is slower and makes fewer mistakes. The first time, it downloads a free speech model (190 MB, or 574 MB for `--best`). |
 | `sef tidy` | Sorts loose files in Downloads into folders such as Pictures, Documents and Installers, after asking. `sef tidy ~/Desktop` does another folder, and `--undo` puts everything back. |
 | `sef qr` | Makes a QR code for a link or text, as in `sef qr example.com`. `--wifi "Pat's House"` makes one that joins a network, and `--out code.png` saves it as a picture. |
+| `sef awake` | Keeps the computer from going to sleep until you press Ctrl+C, for a time (`sef awake 2h`), or until a command finishes (`sef awake -- npm run build`). `--screen` keeps the screen on too. |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
 | `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
 | `sef space` | Shows what is filling the disk, biggest first, and what grew since an earlier scan. `sef space ~/Downloads` looks inside one folder. `--old` lists big files not changed in a year, `--duplicates` lists identical ones, and `--trash` lets you pick files to move to the Trash. Files inside apps and code projects are never offered by `--old` or `--duplicates`. |
@@ -40,6 +42,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef checkup` | Checks health and security, shows what needs attention, and fixes the problems you pick by number. `--all` also shows what's fine. `--save` makes a SEF-branded page to email or print, as in `sef checkup --save --client "Pat Lee" --net`. |
 | `sef checkup battery` | Looks closer at one part: `battery`, `crashes` or `security`. |
 | `sef live` | Shows how busy the processor, memory, disk and internet are, every second, and which apps are using them. |
+| `sef watch` | Leave it running to catch slowdowns and internet drops that come and go. It notes when they happened and which app, or which part of the connection, was to blame. `--for 8h` stops by itself, and `--last` shows what it found. |
 | `sef history` | Lists past checkups on this computer and what changed since the last visit. `sef history 3` shows one in full. |
 | `sef secure` | Offers to fix security problems, one question at a time, then checks again. Some fixes open the settings page for you to finish. |
 | `sef specs` | Shows the model, serial number, processor, memory, storage, screens and warranty page. `--copy` copies them, and `--client "Pat Lee"` saves them as a SEF-branded page. |

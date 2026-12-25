@@ -1,13 +1,17 @@
 package cmd
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -119,6 +123,65 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		sef.run(t, "convert", video)
 		about, _ := exec.Command(ffmpeg, "-hide_banner", "-i", filepath.Join(dir, "clip.mp4")).CombinedOutput()
 		mustContain(t, string(about), "h264", "1280x720")
+	},
+	"battery": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "battery"), "attery") // GitHub's machines have none
+	},
+	"crashes": func(t *testing.T, sef sefRunner) {
+		if runtime.GOOS == "windows" {
+			// Crash something for real and wait for Windows to write it down.
+			exec.Command("powershell", "-NoProfile", "-Command", "[Environment]::FailFast('sef test')").Run()
+			for range 20 {
+				if strings.Contains(sef.run(t, "crashes", "--days", "1"), "powershell") {
+					return
+				}
+				time.Sleep(time.Second)
+			}
+			t.Fatal("the crash never showed up")
+		}
+		report := `{"app_name":"Broken App","timestamp":"` + time.Now().Format("2006-01-02 15:04:05.00 -0700") + `","platform":1,"is_first_party":0,"bug_type":"309","name":"Broken App"}` + "\n{}\n"
+		for _, n := range []string{"1", "2", "3"} {
+			writeFile(t, filepath.Join(sef.home, "Library/Logs/DiagnosticReports", "Broken App-"+n+".ips"), report)
+		}
+		mustContain(t, sef.run(t, "crashes"), "Broken App", "crashed 3 times, last today", "sef upgrade")
+	},
+	"history": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "history"), "No checkups saved yet")
+		file := filepath.Join(filepath.Dir(sef.configPath()), "checkups.json")
+		old, err := json.Marshal([]pastCheckup{{When: time.Now().AddDate(0, -3, 0), By: "report",
+			Rows: []finding{{Name: "Disk", Value: "1 GB free of 2 GB", Status: bad}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, file, string(old))
+		mustContain(t, sef.run(t, "checkup"), "To see what changed since", "sef history")
+		mustContain(t, sef.run(t, "history"), "   1. ", "   2. ", "before  1 GB free of 2 GB")
+		mustContain(t, sef.run(t, "history", "2"), "saved by sef report", "1 GB free of 2 GB")
+		page := filepath.Join(t.TempDir(), "report.html")
+		sef.run(t, "report", "--no-open", "--out", page)
+		html, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(html), "<h2>Since ", "1 GB free of 2 GB")
+		mustContain(t, sef.run(t, "history", "--clear", "--yes"), "Deleted 3 saved checkups")
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Error("the checkups are still there")
+		}
+	},
+	"move": func(t *testing.T, sef sefRunner) {
+		page := filepath.Join(t.TempDir(), "move.html")
+		mustContain(t, sef.run(t, "move", "--client", "Pat Lee", "--no-open", "--out", page), "sef setup ", "By hand", "Easy to forget")
+		html, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(html), "<h1>Moving to a new computer</h1>", "For Pat Lee", "sef setup ")
+	},
+	"wipe": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "wipe", "--list"), "Disk encryption", "Save your files", "Erase it")
+		mustContain(t, sef.runWith(t, "y\n", "wipe"), "Not ready to erase yet", "Save your sign-ins")
+		mustContain(t, sef.runWith(t, strings.Repeat("y\n", 12), "wipe", "--no-open"), "Erase it")
 	},
 	"net": func(t *testing.T, sef sefRunner) {
 		out := sef.run(t, "net")
@@ -413,6 +476,8 @@ Set-ItemProperty $store State 2 -Type DWord`)
 		installed.run(t, "config")
 		scan := filepath.Join(filepath.Dir(sef.configPath()), "space.json")
 		writeFile(t, scan, "{}")
+		checkups := filepath.Join(filepath.Dir(scan), "checkups.json")
+		writeFile(t, checkups, "[]")
 
 		installed.run(t, "uninstall", "--dry-run")
 		for _, path := range []string{program, sef.configPath()} {
@@ -421,7 +486,7 @@ Set-ItemProperty $store State 2 -Type DWord`)
 			}
 		}
 		mustContain(t, installed.run(t, "uninstall", "--yes"), "sef is uninstalled")
-		for _, path := range []string{program, sef.configPath(), scan, filepath.Dir(scan)} {
+		for _, path := range []string{program, sef.configPath(), scan, checkups, filepath.Dir(scan)} {
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Errorf("%s is still there", path)
 			}
@@ -505,6 +570,36 @@ func TestEveryCommandIsTested(t *testing.T) {
 	}
 }
 
+// slowCommands are how many seconds the slow tests take, to split them evenly. It's
+// fine for these to be off, or for a command to be missing.
+var slowCommands = map[string]int{"space": 120, "setup": 45, "move": 60, "report": 25, "convert": 25, "upgrade": 25,
+	"tuneup": 20, "shrink": 20, "secure": 20, "net": 15, "repair": 15, "history": 15}
+
+// splitCommands hands out the commands, slowest first, to whichever part has the least.
+func splitCommands(parts int) [][]string {
+	seconds := func(name string) int { return cmp.Or(slowCommands[name], 5) }
+	names := slices.SortedFunc(maps.Keys(commandTests), func(a, b string) int {
+		return cmp.Or(seconds(b)-seconds(a), strings.Compare(a, b))
+	})
+	split, total := make([][]string, parts), make([]int, parts)
+	for _, name := range names {
+		least := slices.Index(total, slices.Min(total))
+		split[least] = append(split[least], name)
+		total[least] += seconds(name)
+	}
+	return split
+}
+
+func TestEveryPartTogetherRunsEverything(t *testing.T) {
+	for parts := 1; parts <= 4; parts++ {
+		all := slices.Concat(splitCommands(parts)...)
+		slices.Sort(all)
+		if want := slices.Sorted(maps.Keys(commandTests)); !slices.Equal(all, want) {
+			t.Errorf("%d parts run %v, want %v", parts, all, want)
+		}
+	}
+}
+
 // TestCommands runs every command for real. It restarts the Dock, clears caches
 // and so on, so it only runs on GitHub's throwaway machines.
 func TestCommands(t *testing.T) {
@@ -512,7 +607,15 @@ func TestCommands(t *testing.T) {
 		t.Skip("changes the computer; set SEF_TEST_COMMANDS=1 to run it anyway")
 	}
 	binary := buildSef(t, "dev")
-	for name, test := range commandTests {
+	// GitHub splits them over machines that work side by side: part 2/3 is the second of three.
+	part, parts := 1, 1
+	if text := os.Getenv("SEF_TEST_PART"); text != "" {
+		if _, err := fmt.Sscanf(text, "%d/%d", &part, &parts); err != nil || part < 1 || part > parts {
+			t.Fatalf("SEF_TEST_PART is %q, not something like 1/3", text)
+		}
+	}
+	for _, name := range splitCommands(parts)[part-1] {
+		test := commandTests[name]
 		t.Run(name, func(t *testing.T) { test(t, sefRunner{binary, t.TempDir()}) })
 	}
 }

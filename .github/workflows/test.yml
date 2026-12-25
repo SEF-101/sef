@@ -11,16 +11,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # The real runs are slow, so machines share them. Together the parts run everything.
+        # GitHub allows five Macs at once, and a release needs some while main is tested too.
+        include:
+          - { os: macos-latest, part: 1/2 }
+          - { os: macos-latest, part: 2/2 }
+          - { os: windows-latest, part: 1/3 }
+          - { os: windows-latest, part: 2/3 }
+          - { os: windows-latest, part: 3/3 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go vet ./...
-      - run: go test ./...
+      # The quick checks go on the last part, which has the least else to do.
+      - if: matrix.part == '2/2' || matrix.part == '3/3'
+        run: go vet ./...
+      - if: matrix.part == '2/2' || matrix.part == '3/3'
+        run: go test ./...
       # Runs every sef command for real. Safe here because the machine is thrown away.
       - run: go test ./cmd -run TestCommands -count=1 -v
         env:
           SEF_TEST_COMMANDS: "1"
+          SEF_TEST_PART: ${{ matrix.part }}

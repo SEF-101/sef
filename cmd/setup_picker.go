@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	_ "github.com/SEF-101/sef/internal/quiet" // keeps Bubble Tea from slowing down every command
 	"github.com/SEF-101/sef/internal/ui"
 	tea "github.com/charmbracelet/bubbletea"
 )

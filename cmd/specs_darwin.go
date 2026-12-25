@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/SEF-101/sef/internal/ui"
 )
@@ -29,7 +31,18 @@ func specComputer(ctx context.Context) ([]finding, error) {
 		return nil, err
 	}
 	host, _ := os.Hostname()
-	return parseMacSpecs(text, product, system, strings.TrimSuffix(host, ".local"))
+	rows, err := parseMacSpecs(text, product, system, strings.TrimSuffix(host, ".local"))
+	if err != nil {
+		return nil, err
+	}
+	// Virtual Macs don't list their drive, but its size is still known.
+	if !slices.ContainsFunc(rows, func(f finding) bool { return f.Name == "Storage" }) {
+		var fs syscall.Statfs_t
+		if err := syscall.Statfs("/", &fs); err == nil {
+			rows = append(rows, specRows("Storage", ui.Size(int64(fs.Blocks)*int64(fs.Bsize)))...)
+		}
+	}
+	return rows, nil
 }
 
 func parseMacSpecs(text, product, system, host string) ([]finding, error) {
@@ -84,8 +97,8 @@ func parseMacSpecs(text, product, system, host string) ([]finding, error) {
 	}
 	processor := strings.TrimSpace(hw.Chip + hw.Intel + " " + hw.Speed)
 	memory := hw.Memory
-	if len(data.Memory) > 0 && data.Memory[0].Type != "" {
-		memory += " " + data.Memory[0].Type
+	if len(data.Memory) > 0 && !strings.EqualFold(data.Memory[0].Type, "unknown") {
+		memory = strings.TrimSpace(memory + " " + data.Memory[0].Type)
 	}
 	var drives, graphics, screens []string
 	for _, c := range append(data.NVMe, data.SATA...) {

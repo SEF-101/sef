@@ -16,6 +16,7 @@ func TestSpace(t *testing.T) {
 	writeFile(t, filepath.Join(home, "Movies", "short.mov"), small)
 	writeFile(t, filepath.Join(home, "notes.txt"), small)
 	// Counted, but never named as files to look at.
+	writeFile(t, filepath.Join(home, "NTUSER.DAT"), big)
 	writeFile(t, filepath.Join(home, "Library", "app.db"), big+big)
 	writeFile(t, filepath.Join(home, "Pictures", "Photos.photoslibrary", "1.heic"), big)
 	writeFile(t, filepath.Join(home, "site", "node_modules", "big.js"), small)
@@ -36,12 +37,12 @@ func TestSpace(t *testing.T) {
 		files = append(files, filepath.Base(f.path))
 	}
 	got := strings.Join(files, " ")
-	if !strings.HasPrefix(got, "beach.mov ") || strings.Contains(got, "app.db") || strings.Contains(got, "heic") || strings.Contains(got, "big.js") {
+	if !strings.HasPrefix(got, "beach.mov ") || strings.Contains(got, "app.db") || strings.Contains(got, "NTUSER") || strings.Contains(got, "heic") || strings.Contains(got, "big.js") {
 		t.Errorf("biggest files are %q", got)
 	}
 
 	total := sumUp("", items).size
-	want := int64(1_900_000)
+	want := int64(2_300_000)
 	if runtime.GOOS == "windows" {
 		want += 100_000 // names of the same file are counted separately there
 	}

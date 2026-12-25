@@ -21,6 +21,10 @@ import (
 // spaceRows is how many folders and files to list.
 const spaceRows = 10
 
+// scanSlots is how many folders to read at once. Most of the time goes to waiting
+// for the disk, so it is well above the number of processor cores.
+const scanSlots = 64
+
 func init() {
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "space [folder]",
@@ -115,7 +119,7 @@ type scanner struct {
 }
 
 func newScanner(home string) *scanner {
-	return &scanner{home: home, slots: make(chan struct{}, 2*runtime.NumCPU())}
+	return &scanner{home: home, slots: make(chan struct{}, scanSlots)}
 }
 
 // look lists what is directly in root with sizes. Files count as personal, and so
@@ -172,7 +176,7 @@ func (s *scanner) folder(path string, root fs.FileInfo, personal bool, levels in
 				}
 			}
 			inside[i] = spaceItem{path: child, size: size, changed: info.ModTime()}
-			if personal && !strings.HasPrefix(entry.Name(), ".") {
+			if personal && !isSystemFile(entry.Name()) {
 				s.noteFile(inside[i])
 			}
 		}
@@ -195,6 +199,11 @@ func (s *scanner) noteFile(file spaceItem) {
 	s.biggest = append(s.biggest, file)
 	bySize(s.biggest)
 	s.biggest = s.biggest[:min(spaceRows, len(s.biggest))]
+}
+
+// isSystemFile spots hidden files and the ones Windows keeps an account's settings in.
+func isSystemFile(name string) bool {
+	return strings.HasPrefix(name, ".") || strings.HasPrefix(strings.ToLower(name), "ntuser.")
 }
 
 // isPersonal is false for folders that apps manage. Deleting single files in those

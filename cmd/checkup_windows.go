@@ -15,7 +15,6 @@ var checkupChecks = []check{
 	{"Disk", checkDisk},
 	{"Personal files", checkPersonal},
 	{"Startup", checkStartup},
-	{"Security", checkSecurity},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},
 	{"Crashes", checkCrashes},
@@ -86,7 +85,7 @@ $used = Get-CimInstance -Namespace root/wmi BatteryCycleCount -ErrorAction Silen
 		return nil, nil // a desktop
 	}
 	if b.Designed <= 0 || b.Full <= 0 {
-		return []finding{{Name: "Battery", Value: "Doesn't report its health", Status: unknown}}, nil
+		return []finding{{Name: "Battery", Value: "Doesn't report its health", Status: info}}, nil
 	}
 	return []finding{judgeBattery(int(min(100, b.Full*100/b.Designed)), b.Cycles)}, nil
 }
@@ -114,6 +113,9 @@ ConvertTo-Json @($p)`, os.Getpid()), &list)
 	}
 	return judgeProcesses(running), nil
 }
+
+// updatesPage is where the system installs its own updates.
+const updatesPage = "ms-settings:windowsupdate"
 
 func checkUpdates(ctx context.Context) ([]finding, error) {
 	var count int

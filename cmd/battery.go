@@ -17,7 +17,8 @@ func init() {
 		Short: "Show the battery's health and what is using it up",
 		Long: "Show how worn the battery is, how much is left, what is using the most energy right now\n" +
 			"and, on a Mac, what keeps it from sleeping. It only looks: nothing is changed.",
-		Args: cobra.NoArgs,
+		Args:   cobra.NoArgs,
+		Hidden: true, // part of sef checkup now, and still works on its own
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(batteryChecks) == 0 {
 				return fmt.Errorf("battery does not work on %s yet", runtime.GOOS)

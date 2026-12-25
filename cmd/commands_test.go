@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -44,9 +45,20 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		}
 	},
 	"checkup": func(t *testing.T, sef sefRunner) {
-		out := sef.run(t, "checkup")
-		mustContain(t, out, "Computer", "Last restart", "Disk", "Startup", "Security", "Memory", "Busiest apps", "Updates")
+		out := sef.run(t, "checkup", "--all")
+		mustContain(t, out, "Computer", "Last restart", "Disk", "Startup", "Security", "Firewall", "Memory", "Busiest apps", "Updates")
 		mustNotContain(t, out, "Couldn't check", "Took too long", "powershell is working")
+		short := sef.run(t, "checkup")
+		mustContain(t, short, "good.", "sef checkup --all")
+		mustNotContain(t, short, "✓", "Busiest apps    Nothing", "Fix any now?")
+		mustContain(t, sef.run(t, "checkup", "battery"), "attery")
+		page := filepath.Join(t.TempDir(), "page.html")
+		sef.run(t, "checkup", "--client", "Pat Lee", "--no-open", "--out", page)
+		html, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(html), "For Pat Lee", "<h2>Security</h2>", "Last restart")
 	},
 	"clean": func(t *testing.T, sef sefRunner) {
 		code := t.TempDir()
@@ -215,8 +227,8 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustNotContain(t, string(page), "Local address")
 	},
 	"security": func(t *testing.T, sef sefRunner) {
-		out := sef.run(t, "security")
-		mustContain(t, out, "System", "Disk encryption", "Firewall", "Auto updates", "Screen lock", "Remote access", "Updates")
+		out := sef.run(t, "security", "--all")
+		mustContain(t, out, "System", "Disk encryption", "Firewall", "Auto updates", "Screen lock", "Remote access")
 		mustNotContain(t, out, "Couldn't check", "Took too long")
 	},
 	"secure": func(t *testing.T, sef sefRunner) {
@@ -234,6 +246,19 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, sef.runWith(t, "", "secure"), "Nothing about security was changed")
 		before := sef.run(t, "security")
 		mustContain(t, before, problems...)
+		// Picking a number after a checkup fixes that one and leaves the others.
+		pick := map[string]string{"windows": "Sign-in"}[runtime.GOOS]
+		if pick == "" {
+			pick = "Firewall"
+		}
+		number := regexp.MustCompile(`(\d+)\. ! ` + pick).FindStringSubmatch(sef.runWith(t, "", "checkup", "security", "--ask"))
+		if number == nil {
+			t.Fatal("nothing to pick")
+		}
+		mustContain(t, sef.runWith(t, number[1]+"\ny\n\n", "checkup", "security", "--ask"), "Fixed 1 of 1", "Any others?")
+		after := sef.run(t, "security")
+		mustNotContain(t, after, "! "+pick)
+		mustContain(t, after, "sef secure")
 		// Two answers, for the fixes that --yes doesn't cover.
 		mustContain(t, sef.runWith(t, "y\ny\n", "secure", "--yes"), "Checking again", "Fixed ")
 		mustNotContain(t, sef.run(t, "security"), problems...)

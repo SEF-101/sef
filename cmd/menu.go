@@ -17,16 +17,16 @@ import (
 )
 
 // commandGroups sorts the commands for the menu and the help. A test makes sure every
-// command is in one.
+// command is in one, or hidden because it is part of another.
 var commandGroups = []struct {
 	title    string
 	commands []string
 }{
-	{"Check", []string{"checkup", "security", "net", "battery", "crashes", "specs", "history"}},
+	{"Check", []string{"checkup", "net", "specs", "history"}},
 	{"Fix and clean", []string{"tuneup", "secure", "repair", "clean", "space", "startup"}},
 	{"Apps and files", []string{"setup", "upgrade", "convert", "shrink"}},
 	{"New or old computer", []string{"move", "wipe"}},
-	{"SEF", []string{"report", "brand", "config", "update", "uninstall"}},
+	{"SEF", []string{"brand", "config", "update", "uninstall"}},
 }
 
 // menuQuestions are for commands that can't do anything without being told more.

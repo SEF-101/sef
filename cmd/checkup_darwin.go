@@ -19,7 +19,6 @@ var checkupChecks = []check{
 	{"Disk", checkDisk},
 	{"Personal files", checkPersonal},
 	{"Startup", checkStartup},
-	{"Security", checkSecurity},
 	{"Memory", checkMemory},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},
@@ -175,6 +174,9 @@ func appName(program string) string {
 	}
 	return name
 }
+
+// updatesPage is where the system installs its own updates.
+const updatesPage = settingsPage + "Software-Update-Settings.extension"
 
 func checkUpdates(ctx context.Context) ([]finding, error) {
 	text, err := output(ctx, "softwareupdate", "--list")

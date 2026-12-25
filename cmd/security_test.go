@@ -58,26 +58,3 @@ func TestJudgeRemote(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
-
-func TestJudgeSecurity(t *testing.T) {
-	fine, off := finding{Name: "Firewall"}, finding{Name: "Screen lock", Status: warn}
-	old, unsure := finding{Name: "System", Status: bad}, finding{Name: "Remote access", Status: unknown}
-	for _, test := range []struct {
-		found []finding
-		want  status
-		text  string
-	}{
-		{[]finding{fine}, good, "No problems"},
-		{[]finding{fine, unsure}, unknown, "Not everything"},
-		{[]finding{old, off, unsure}, bad, "To look at: System, Screen lock"},
-	} {
-		if got := judgeSecurity(test.found); got.Status != test.want || !strings.HasPrefix(got.Value, test.text) {
-			t.Errorf("got %+v, want %q", got, test.text)
-		}
-	}
-	for _, c := range fullChecks() {
-		if c.name == "Security" {
-			t.Error("reports would show security twice")
-		}
-	}
-}

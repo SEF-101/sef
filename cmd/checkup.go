@@ -1,12 +1,13 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -18,32 +19,112 @@ import (
 // Checking for updates is the slow part and can take half a minute.
 const checkupTimeout = 90 * time.Second
 
+// checkupOptions are the ways to run a checkup.
+type checkupOptions struct {
+	all, ask              bool
+	save, withNet, noOpen bool
+	client, file          string
+	by                    string // the command it was asked for with
+}
+
 func init() {
-	rootCmd.AddCommand(&cobra.Command{
-		Use:   "checkup",
-		Short: "Check this computer's health and what is slowing it down",
+	o := checkupOptions{by: "checkup"}
+	checkup := &cobra.Command{
+		Use:   "checkup [battery | crashes | security]",
+		Short: "Check health, security, battery and crashes, and fix problems",
 		Long: "Check disk space, memory, battery, security, updates, crashes, what opens at startup,\n" +
-			"and which apps are using the most. It only looks: nothing on the computer is changed.\n" +
-			"The result is kept on this computer for sef history.\n\n" +
-			"On a Mac, your terminal may ask for permission to look in your folders and to\n" +
-			"control System Events, which keeps the list of login items.",
-		Args: cobra.NoArgs,
+			"and which apps are using the most. It shows what needs attention, and you can type a\n" +
+			"problem's number to fix it. Nothing is changed without that. Name one part to look\n" +
+			"closer at only that.\n\n" +
+			"--save also makes a SEF-branded web page that can be emailed or printed. IP addresses\n" +
+			"are left out, but it lists the apps using the most and any security problems, so only\n" +
+			"send it to the person it's about.\n\n" +
+			"The result is kept on this computer for sef history. Security looks at settings, and\n" +
+			"doesn't scan for viruses. On a Mac, your terminal may ask for permission to look in your\n" +
+			"folders and to control System Events, which keeps the list of login items.",
+		Example:   "  sef checkup\n  sef checkup --all\n  sef checkup battery\n  sef checkup --save --client \"Pat Lee\"",
+		ValidArgs: []string{"battery", "crashes", "security"},
+		Args:      cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(checkupChecks) == 0 {
-				return fmt.Errorf("checkup does not work on %s yet", runtime.GOOS)
+			// These say something is wanted as a page.
+			o.save = o.save || o.client != "" || o.file != "" || o.withNet || o.noOpen
+			if len(args) == 0 {
+				return runCheckup(cmd, o)
 			}
-			ctx, cancel := context.WithTimeout(cmd.Context(), checkupTimeout)
-			defer cancel()
-			out := cmd.OutOrStdout()
-			fmt.Fprint(out, "Checking this computer. Looking for updates can take a minute.\n\n")
-			found := runChecks(ctx, checkupChecks, func(f []finding) { printFindings(out, f) })
-			fmt.Fprintf(out, "\n%s\n", summary(found))
-			if before := rememberQuietly(out, "checkup", found); before != nil {
-				fmt.Fprintf(out, "To see what changed since %s: sef history\n", before.When.Format(dayFormat))
+			if o.save {
+				return errors.New("a page is always about everything. Leave out " + args[0])
 			}
-			return nil
+			if args[0] == "security" {
+				return runSecurity(cmd, o.all, o.ask)
+			}
+			return runCommand(cmd, cmd.InOrStdin(), args[0])
 		},
-	})
+	}
+	checkup.Flags().BoolVarP(&o.all, "all", "a", false, "also show everything that's fine")
+	checkup.Flags().BoolVarP(&o.save, "save", "s", false, "save it as a page to give a client")
+	pageFlags(checkup, &o)
+	// For the tests, which don't have a terminal.
+	checkup.Flags().BoolVar(&o.ask, "ask", false, "offer fixes even outside a terminal")
+	checkup.Flags().MarkHidden("ask")
+	rootCmd.AddCommand(checkup)
+}
+
+func pageFlags(cmd *cobra.Command, o *checkupOptions) {
+	cmd.Flags().StringVarP(&o.client, "client", "c", "", "name to put on the page")
+	cmd.Flags().StringVarP(&o.file, "out", "o", "", "where to save the page (default: a dated file in this folder)")
+	cmd.Flags().BoolVar(&o.withNet, "net", false, "add the network checks and speed test to the page")
+	cmd.Flags().BoolVar(&o.noOpen, "no-open", false, "save the page without opening it")
+}
+
+func runCheckup(cmd *cobra.Command, o checkupOptions) error {
+	out := cmd.OutOrStdout()
+	fmt.Fprint(out, "Checking this computer. Looking for updates can take a minute.\n\n")
+	r := &results{out: out, all: o.all, number: !o.save && (o.ask || canAsk(out))}
+	groups := checkGroups(cmd.Context(), r)
+	found := allRows(groups)
+	fmt.Fprintf(out, "\n%s\n", r.conclusion(found))
+
+	if o.withNet {
+		fmt.Fprint(out, "\nNetwork\n\n")
+		ctx, cancel := context.WithTimeout(cmd.Context(), checkupTimeout)
+		groups = append(groups, reportGroup{"Network", checkNet(ctx, true, func(f []finding) { printFindings(out, f) })})
+		cancel()
+	}
+	before := rememberQuietly(out, o.by, allRows(groups))
+	if !o.save {
+		if before != nil {
+			fmt.Fprintf(out, "To see what changed since %s: sef history\n", before.When.Format(dayFormat))
+		}
+		if !o.all {
+			fmt.Fprintln(out, "To see everything: sef checkup --all")
+		}
+		if r.number {
+			offerFixes(cmd, bufio.NewReader(cmd.InOrStdin()), out, r.helpful)
+		}
+		return nil
+	}
+	data := newReport(o.client, time.Now(), groups)
+	if before != nil {
+		data.Changes, data.ChangesTitle = sinceThen(before.Rows, allRows(groups)), sinceTitle(*before)
+	}
+	path, err := saveReport(o.file, data)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "\nSaved %s\n", path)
+	if o.noOpen {
+		return nil
+	}
+	return openFile(path)
+}
+
+// checkGroups runs everything that goes on a page about this computer.
+func checkGroups(ctx context.Context, r *results) []reportGroup {
+	groups := []reportGroup{{"This computer", r.run(ctx, checkupChecks)}}
+	if r.all {
+		fmt.Fprint(r.out, "\nSecurity\n\n")
+	}
+	return append(groups, reportGroup{"Security", r.run(ctx, securityChecks)})
 }
 
 func judgeDisk(free, total int64) finding {
@@ -222,13 +303,23 @@ func judgeProcesses(running []process) []finding {
 		sort.SliceStable(apps, func(i, j int) bool { return more(apps[i], apps[j]) })
 		var parts []string
 		for _, app := range apps[:min(3, len(apps))] {
-			parts = append(parts, app.name+" "+show(app))
+			if text := show(app); text != "" {
+				parts = append(parts, app.name+" "+text)
+			}
+		}
+		if len(parts) == 0 {
+			parts = []string{"Nothing much"}
 		}
 		return finding{Name: name, Value: strings.Join(parts, ", "), Status: info}
 	}
 	busiest := top("Busiest apps",
 		func(a, b *process) bool { return a.cpu > b.cpu },
-		func(p *process) string { return fmt.Sprintf("%.0f%%", math.Min(p.cpu, 100)) })
+		func(p *process) string {
+			if p.cpu < 1 {
+				return ""
+			}
+			return fmt.Sprintf("%.0f%%", math.Min(p.cpu, 100))
+		})
 	if apps[0].cpu >= 40 {
 		busiest.Status = warn
 		busiest.Advice = apps[0].name + " is working the computer hard. If you aren't using it, quit it."

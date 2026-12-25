@@ -21,7 +21,6 @@ var checkupChecks = []check{
 	{"Disk", checkDisk},
 	{"Personal files", checkPersonal},
 	{"Startup", checkStartup},
-	{"Security", checkSecurity},
 	{"Memory", checkMemory},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},
@@ -134,7 +133,7 @@ func checkBattery(context.Context) ([]finding, error) {
 	}
 	full, made := batteryNumber(dir, "full"), batteryNumber(dir, "full_design")
 	if full <= 0 || made <= 0 {
-		return []finding{{Name: "Battery", Value: "Doesn't report its health", Status: unknown}}, nil
+		return []finding{{Name: "Battery", Value: "Doesn't report its health", Status: info}}, nil
 	}
 	cycles, _ := strconv.Atoi(readText(filepath.Join(dir, "cycle_count")))
 	return []finding{judgeBattery(int(min(100, full*100/made)), cycles)}, nil
@@ -211,10 +210,13 @@ func parseStat(text string) (name, parent string, cpu float64, ok bool) {
 
 var errOnlyApt = errors.New("this only works on Linux systems that use apt, such as Ubuntu, Debian and Mint")
 
+// updatesPage is where the system installs its own updates.
+const updatesPage = "" // sef upgrade installs them
+
 func checkUpdates(ctx context.Context) ([]finding, error) {
 	waiting, err := aptWaiting(ctx)
 	if errors.Is(err, errOnlyApt) {
-		return []finding{{Name: "Updates", Value: "Can't be checked on this kind of Linux", Status: unknown}}, nil
+		return []finding{{Name: "Updates", Value: "Can't be checked on this kind of Linux", Status: info}}, nil
 	}
 	if err != nil {
 		return nil, err

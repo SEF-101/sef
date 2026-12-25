@@ -132,7 +132,7 @@ func checkAppLimits(context.Context) ([]finding, error) {
 func checkAutoUpdates(ctx context.Context) ([]finding, error) {
 	text, err := output(ctx, "apt-config", "dump", "APT::Periodic::Unattended-Upgrade")
 	if errors.Is(err, exec.ErrNotFound) {
-		return []finding{{Name: "Auto updates", Value: "Can't be checked on this kind of Linux", Status: unknown}}, nil
+		return []finding{{Name: "Auto updates", Value: "Can't be checked on this kind of Linux", Status: info}}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -159,7 +159,7 @@ func checkScreenLock(ctx context.Context) ([]finding, error) {
 		return []finding{{Name: "Screen lock", Value: "No desktop is running here, so there's nothing to lock", Status: info}}, nil
 	}
 	if !strings.Contains(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), "gnome") {
-		return []finding{{Name: "Screen lock", Value: "Can't be checked on this desktop. Look in its settings", Status: unknown}}, nil
+		return []finding{{Name: "Screen lock", Value: "Can't be checked on this desktop. Look in its settings", Status: info}}, nil
 	}
 	const place = "org.gnome.desktop.screensaver"
 	asks, err := output(ctx, "gsettings", "get", place, "lock-enabled")

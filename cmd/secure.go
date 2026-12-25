@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -30,7 +29,7 @@ func init() {
 
 	secure := &cobra.Command{
 		Use:   "secure",
-		Short: "Fix what sef security finds, one question at a time",
+		Short: "Fix security problems, one question at a time",
 		Long: "Run the security checks and offer to fix each problem. Some fixes happen right away,\n" +
 			"and others open the settings page where you make the change yourself. Then it checks\n" +
 			"again to make sure.\n\n" +
@@ -38,13 +37,11 @@ func init() {
 			"access or automatic sign-in, and doesn't open any pages.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(securityChecks) == 0 {
-				return fmt.Errorf("secure does not work on %s yet", runtime.GOOS)
-			}
 			ctx, out := cmd.Context(), cmd.OutOrStdout()
 			fmt.Fprint(out, "Checking this computer's protection.\n\n")
-			found := checkFor(ctx, securityChecks, func(f []finding) { printFindings(out, f) })
-			fmt.Fprintf(out, "\n%s\n", summary(found))
+			r := &results{out: out, quiet: true}
+			found := r.run(ctx, securityChecks)
+			fmt.Fprintln(out, r.conclusion(found))
 			_, _, err := fixSecurity(ctx, bufio.NewReader(cmd.InOrStdin()), out, found, dryRun, yes)
 			return err
 		},
@@ -106,15 +103,23 @@ func fixSecurity(ctx context.Context, in *bufio.Reader, out io.Writer, found []f
 		err = runAsAdmin(ctx, scripts)
 	}
 	fmt.Fprint(out, "Checking again.\n\n")
-	after := checkFor(ctx, securityChecks, func([]finding) {})
+	after := (&results{out: out, quiet: true}).run(ctx, securityChecks)
 	fixed := fixedNames(found, after)
+	problems := 0
+	for _, f := range found {
+		if f.Status == warn || f.Status == bad {
+			problems++
+		}
+	}
 	for _, f := range after {
-		if slices.Contains(fixed, f.Name) || f.Status == warn || f.Status == bad {
+		// Only what this was about, which can be part of the problems.
+		asked := slices.ContainsFunc(found, func(old finding) bool { return old.Name == f.Name })
+		if asked && (slices.Contains(fixed, f.Name) || f.Status == warn || f.Status == bad) {
 			f.Advice = ""
 			printFindings(out, []finding{f})
 		}
 	}
-	fmt.Fprintf(out, "\nFixed %d. %s\n", len(fixed), summary(after))
+	fmt.Fprintf(out, "\nFixed %d of %d.\n", len(fixed), problems)
 	// Believe the second look over what the commands said.
 	if err == nil && len(fixed) == 0 && len(chosen) > 0 {
 		err = errors.New("the changes didn't take. This computer may be managed by a company or school")

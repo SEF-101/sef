@@ -1,9 +1,8 @@
 package cmd
 
 import (
-	"context"
+	"bufio"
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -12,62 +11,34 @@ import (
 )
 
 func init() {
-	rootCmd.AddCommand(&cobra.Command{
-		Use:   "security",
-		Short: "Check that this computer is protected",
-		Long: "Check disk encryption, the firewall, updates, the screen lock, remote access and more.\n" +
-			"It only looks: nothing on the computer is changed. Each problem comes with how to fix it.\n\n" +
-			"This checks settings. It doesn't scan for viruses.",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(securityChecks) == 0 {
-				return fmt.Errorf("security does not work on %s yet", runtime.GOOS)
-			}
-			out := cmd.OutOrStdout()
-			fmt.Fprint(out, "Checking this computer's protection. Looking for updates can take a minute.\n\n")
-			checks := append(slices.Clone(securityChecks), checksNamed("Updates")...)
-			found := checkFor(cmd.Context(), checks, func(f []finding) { printFindings(out, f) })
-			fmt.Fprintf(out, "\n%s\n", summary(found))
-			if slices.ContainsFunc(found, func(f finding) bool { return f.Name != "Updates" && (f.Status == warn || f.Status == bad) }) {
-				fmt.Fprintln(out, "To fix these one by one: sef secure")
-			}
-			return nil
-		},
-	})
-}
-
-// checkSecurity boils the security checks down to one line for a checkup.
-func checkSecurity(ctx context.Context) ([]finding, error) {
-	return []finding{judgeSecurity(runChecks(ctx, securityChecks, func([]finding) {}))}, nil
-}
-
-func judgeSecurity(found []finding) finding {
-	f := finding{Name: "Security", Value: "No problems found"}
-	var problems []string
-	unchecked := 0
-	for _, one := range found {
-		switch one.Status {
-		case warn, bad:
-			f.Status = max(f.Status, one.Status)
-			problems = append(problems, one.Name)
-		case unknown:
-			unchecked++
-		}
+	var all bool
+	security := &cobra.Command{
+		Use:    "security",
+		Short:  "Check that this computer is protected. The same as sef checkup security",
+		Args:   cobra.NoArgs,
+		Hidden: true, // it still works for whoever is used to it
+		RunE:   func(cmd *cobra.Command, args []string) error { return runSecurity(cmd, all, false) },
 	}
-	switch {
-	case len(problems) > 0:
-		f.Value = "To look at: " + strings.Join(problems, ", ")
-		f.Run = "sef security"
-	case unchecked > 0:
-		f.Value, f.Status, f.Run = "Not everything could be checked", unknown, "sef security"
-	}
-	return f
+	security.Flags().BoolVarP(&all, "all", "a", false, "also show everything that's fine")
+	rootCmd.AddCommand(security)
 }
 
-// fullChecks are the checkup's checks for pages that have a whole security section,
-// which makes the one-line version a repeat.
-func fullChecks() []check {
-	return slices.DeleteFunc(slices.Clone(checkupChecks), func(c check) bool { return c.name == "Security" })
+// runSecurity is a checkup of only the protection.
+func runSecurity(cmd *cobra.Command, all, ask bool) error {
+	out := cmd.OutOrStdout()
+	fmt.Fprint(out, "Checking this computer's protection.\n\n")
+	r := &results{out: out, all: all, number: ask || canAsk(out)}
+	found := r.run(cmd.Context(), securityChecks)
+	fmt.Fprintf(out, "\n%s\n", r.conclusion(found))
+	if !all {
+		fmt.Fprintln(out, "To see everything: sef checkup security --all")
+	}
+	if r.number {
+		offerFixes(cmd, bufio.NewReader(cmd.InOrStdin()), out, r.helpful)
+	} else if slices.ContainsFunc(found, canHelp) {
+		fmt.Fprintln(out, "To fix these one by one: sef secure")
+	}
+	return nil
 }
 
 // judgeMacVersion goes by Apple's habit of releasing one version every fall and

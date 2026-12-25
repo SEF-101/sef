@@ -11,7 +11,7 @@ import (
 func TestEveryCommandIsInTheMenu(t *testing.T) {
 	groupCommands(rootCmd)
 	for _, c := range rootCmd.Commands() {
-		if c.Name() != "help" && c.Name() != "completion" && c.GroupID == "" {
+		if c.Name() != "help" && c.Name() != "completion" && c.GroupID == "" && !c.Hidden {
 			t.Errorf("sef %s isn't in commandGroups", c.Name())
 		}
 	}
@@ -47,7 +47,7 @@ func TestMenuKeys(t *testing.T) {
 		return m
 	}
 	m := press(newMenu(rootCmd), "up", "down", "down", "enter")
-	if !m.done || m.shown()[m.at].Name() != "net" {
+	if !m.done || m.shown()[m.at].Name() != "specs" {
 		t.Errorf("landed on %s", m.shown()[m.at].Name())
 	}
 	m = press(newMenu(rootCmd), "down", "w", "i", "p")

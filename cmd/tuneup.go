@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -31,14 +30,13 @@ func init() {
 		Example: "  sef tuneup --client \"Pat Lee\"",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(checkupChecks) == 0 {
-				return fmt.Errorf("tuneup does not work on %s yet", runtime.GOOS)
-			}
 			ctx, out := cmd.Context(), cmd.OutOrStdout()
 			in := bufio.NewReader(cmd.InOrStdin())
 
 			fmt.Fprint(out, "1 of 5: Checkup. Looking for updates can take a minute.\n\n")
-			groups := checkGroups(ctx, out)
+			r := &results{out: out}
+			groups := checkGroups(ctx, r)
+			fmt.Fprintf(out, "\n%s\n", r.conclusion(allRows(groups)))
 			before, risks := groups[0].Rows, groups[1].Rows
 			safer := risks
 

@@ -67,16 +67,25 @@ func runChecks(ctx context.Context, checks []check, show func([]finding)) []find
 
 // printFindings writes findings as aligned rows with advice underneath.
 func printFindings(out io.Writer, findings []finding) {
-	marks := map[status]string{good: "✓", warn: "!", bad: "✗", info: "·", unknown: "?"}
 	for _, f := range findings {
-		pad := strings.Repeat(" ", max(1, 16-utf8.RuneCountInString(f.Name)))
-		fmt.Fprintf(out, "  %s %s%s%s\n", marks[f.Status], f.Name, pad, f.Value)
-		if f.Advice != "" {
-			fmt.Fprintf(out, "    → %s\n", f.Advice)
-		}
-		if f.Run != "" {
-			fmt.Fprintf(out, "    → Try: %s\n", f.Run)
-		}
+		printFinding(out, "", f)
+	}
+}
+
+// printFinding writes one row, with room in front for a number.
+func printFinding(out io.Writer, number string, f finding) {
+	mark := map[status]string{good: "✓", warn: "!", bad: "✗", info: "·", unknown: "?"}[f.Status]
+	if number != "" {
+		number += " "
+	}
+	indent := strings.Repeat(" ", len(number))
+	pad := strings.Repeat(" ", max(1, 16-utf8.RuneCountInString(f.Name)))
+	fmt.Fprintf(out, "  %s%s %s%s%s\n", number, mark, f.Name, pad, f.Value)
+	if f.Advice != "" {
+		fmt.Fprintf(out, "    %s→ %s\n", indent, f.Advice)
+	}
+	if f.Run != "" {
+		fmt.Fprintf(out, "    %s→ Try: %s\n", indent, f.Run)
 	}
 }
 

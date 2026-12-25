@@ -33,6 +33,7 @@ func init() {
 			"Systems throw away old records, so going back further than a month may not show more.",
 		Example: "  sef crashes\n  sef crashes --days 7",
 		Args:    cobra.NoArgs,
+		Hidden:  true, // part of sef checkup now, and still works on its own
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if days < 1 {
 				return fmt.Errorf("--days must be at least 1")

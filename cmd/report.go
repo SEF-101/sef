@@ -1,12 +1,10 @@
 package cmd
 
 import (
-	"context"
 	_ "embed"
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -57,62 +55,17 @@ func (f finding) Class() string {
 }
 
 func init() {
-	var client, file string
-	var withNet, noOpen bool
-
+	o := checkupOptions{by: "report", save: true}
 	report := &cobra.Command{
-		Use:   "report",
-		Short: "Save a checkup as a SEF-branded page to give a client",
-		Long: "Run a checkup and save it as a SEF-branded web page that can be emailed or printed.\n" +
-			"After an earlier checkup, it also shows what changed since then.\n" +
-			"IP addresses are left out. The page does list the apps using the most power and memory,\n" +
-			"and any security problems, so only send it to the person it's about.",
+		Use:     "report",
+		Short:   "Save a checkup as a SEF-branded page. The same as sef checkup --save",
 		Example: "  sef report --client \"Pat Lee\" --net",
 		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(checkupChecks) == 0 {
-				return fmt.Errorf("report does not work on %s yet", runtime.GOOS)
-			}
-			out := cmd.OutOrStdout()
-			show := func(f []finding) { printFindings(out, f) }
-
-			fmt.Fprint(out, "Checking this computer. Looking for updates can take a minute.\n\n")
-			groups := checkGroups(cmd.Context(), out)
-			if withNet {
-				fmt.Fprint(out, "\nNetwork\n\n")
-				ctx, cancel := context.WithTimeout(cmd.Context(), checkupTimeout)
-				groups = append(groups, reportGroup{"Network", checkNet(ctx, true, show)})
-				cancel()
-			}
-
-			data := newReport(client, time.Now(), groups)
-			if before := rememberQuietly(out, "report", allRows(groups)); before != nil {
-				data.Changes, data.ChangesTitle = sinceThen(before.Rows, allRows(groups)), sinceTitle(*before)
-			}
-			path, err := saveReport(file, data)
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(out, "\nSaved %s\n", path)
-			if noOpen {
-				return nil
-			}
-			return openFile(path)
-		},
+		Hidden:  true, // it still works for whoever is used to it
+		RunE:    func(cmd *cobra.Command, args []string) error { return runCheckup(cmd, o) },
 	}
-	report.Flags().StringVarP(&client, "client", "c", "", "name to put on the report")
-	report.Flags().StringVarP(&file, "out", "o", "", "where to save it (default: a dated file in this folder)")
-	report.Flags().BoolVar(&withNet, "net", false, "include the network checks and speed test")
-	report.Flags().BoolVar(&noOpen, "no-open", false, "save it without opening it")
+	pageFlags(report, &o)
 	rootCmd.AddCommand(report)
-}
-
-// checkGroups runs everything that goes on a page about this computer.
-func checkGroups(ctx context.Context, out io.Writer) []reportGroup {
-	show := func(f []finding) { printFindings(out, f) }
-	groups := []reportGroup{{"This computer", checkFor(ctx, fullChecks(), show)}}
-	fmt.Fprint(out, "\nSecurity\n\n")
-	return append(groups, reportGroup{"Security", checkFor(ctx, securityChecks, show)})
 }
 
 func newReport(client string, now time.Time, groups []reportGroup) reportData {

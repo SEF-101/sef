@@ -39,8 +39,8 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	},
 	"checkup": func(t *testing.T, sef sefRunner) {
 		out := sef.run(t, "checkup")
-		mustContain(t, out, "Computer", "Last restart", "Disk", "Startup", "Memory", "Busiest apps", "Updates")
-		mustNotContain(t, out, "Couldn't check")
+		mustContain(t, out, "Computer", "Last restart", "Disk", "Startup", "Security", "Memory", "Busiest apps", "Updates")
+		mustNotContain(t, out, "Couldn't check", "Took too long")
 	},
 	"clean": func(t *testing.T, sef sefRunner) {
 		code := t.TempDir()
@@ -76,6 +76,50 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 			t.Fatal(err)
 		}
 	},
+	"convert": func(t *testing.T, sef sefRunner) {
+		dir := t.TempDir()
+		heic, err := os.ReadFile(filepath.Join("testdata", "upright.heic"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, "photo.heic"), string(heic))
+		sef.run(t, "setup", "ffmpeg", "--yes") // for HEIC on Windows, and to make a video
+		sef.run(t, "convert", filepath.Join(dir, "*.heic"))
+		sef.run(t, "convert", filepath.Join(dir, "photo.heic"), "--to", "png")
+		sef.run(t, "shrink", filepath.Join(dir, "photo.jpg"), "--under", "20KB")
+		for _, name := range []string{"photo.jpg", "photo.png", "photo-small.jpg"} {
+			data, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			picture, _, _, err := openPicture(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// It was taken sideways, with red on the left. Upright, red is on top.
+			w, h := picture.Bounds().Dx(), picture.Bounds().Dy()
+			if r, _, b, _ := picture.At(w/2, h/8).RGBA(); w*3 != h*2 || r < 0xC000 || b > 0x4000 {
+				t.Errorf("%s came out wrong: %d by %d", name, w, h)
+			}
+		}
+		sef.run(t, "convert", filepath.Join(dir, "photo.heic"), filepath.Join(dir, "photo.png"), "--to", "pdf")
+		if pdf, err := os.ReadFile(filepath.Join(dir, "photo.pdf")); err != nil || !strings.HasPrefix(string(pdf), "%PDF") {
+			t.Errorf("the PDF is wrong: %v", err)
+		}
+
+		ffmpeg, err := findFFmpeg()
+		if err != nil {
+			t.Fatal(err)
+		}
+		video := filepath.Join(dir, "clip.mov")
+		if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=1",
+			"-c:v", "mpeg4", video).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		sef.run(t, "convert", video)
+		about, _ := exec.Command(ffmpeg, "-hide_banner", "-i", filepath.Join(dir, "clip.mp4")).CombinedOutput()
+		mustContain(t, string(about), "h264", "1280x720")
+	},
 	"net": func(t *testing.T, sef sefRunner) {
 		out := sef.run(t, "net")
 		mustContain(t, out, "Mbps down", "The connection works")
@@ -94,10 +138,22 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		if err != nil {
 			t.Fatal(err)
 		}
-		mustContain(t, string(page), "For Pat Lee", "This computer", "Network", "</html>")
+		mustContain(t, string(page), "For Pat Lee", "This computer", "<h2>Security</h2>", "Disk encryption", "Network", "</html>")
 		mustNotContain(t, string(page), "Local address")
 	},
+	"security": func(t *testing.T, sef sefRunner) {
+		out := sef.run(t, "security")
+		mustContain(t, out, "System", "Disk encryption", "Firewall", "Auto updates", "Screen lock", "Remote access", "Updates")
+		mustNotContain(t, out, "Couldn't check", "Took too long")
+	},
 	"setup": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "setup", "--save", "Office", "chrome", "putty", "keka"), "Saved office", "sef setup chrome putty keka")
+		mustContain(t, sef.run(t, "setup", "--bundles"), "office", "chrome putty keka")
+		// Keka is only for Mac and PuTTY only for Windows.
+		mustContain(t, sef.run(t, "setup", "--bundle", "office", "--dry-run"), "Skipping", "This installs 1 app")
+		mustContain(t, sef.run(t, "setup", "--forget", "office"), "Deleted office")
+		mustContain(t, sef.run(t, "setup", "--bundles"), "No bundles yet")
+
 		mustContain(t, sef.run(t, "setup", "--list"), "chrome", "Browsers")
 		checkPackageNames(t)
 

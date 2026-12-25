@@ -21,15 +21,17 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | Command | What it does |
 | --- | --- |
 | `sef tuneup` | Checks the computer, offers to clear caches, old files and startup items, then saves a before and after report. Asks before every change. Try `sef tuneup --client "Pat Lee"`. |
-| `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. Uses Homebrew on Mac and winget on Windows. |
-| `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. Videos on Windows need `sef setup ffmpeg` first. |
+| `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. `--save office` saves your picks as a bundle, and `--bundle office` installs it. Uses Homebrew on Mac and winget on Windows. |
+| `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. Videos and HEIC photos on Windows need `sef setup ffmpeg` first. |
+| `sef convert` | Saves copies that open anywhere: iPhone photos (HEIC) become JPG, and videos become MP4. `--to png` or `--to pdf` makes something else, and several pictures go in one PDF. Windows needs `sef setup ffmpeg` first for HEIC and videos. |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
 | `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
 | `sef space` | Shows what is filling the disk, biggest first, and what grew since an earlier scan. `sef space ~/Downloads` looks inside one folder. `--old` lists big files not changed in a year, `--duplicates` lists identical ones, and `--trash` lets you pick files to move to the Trash. Files inside apps and code projects are never offered by `--old` or `--duplicates`. |
 | `sef startup` | Lists what opens at startup. `sef startup off spotify` turns one off, and `on` turns it back on. |
-| `sef checkup` | Checks disk, personal files, startup items, memory, battery, updates, and what is using the most. Changes nothing. |
+| `sef checkup` | Checks disk, personal files, startup items, security, memory, battery, updates, and what is using the most. Changes nothing. |
+| `sef security` | Checks disk encryption, the firewall, updates, screen lock, remote access and more, and says how to fix each problem. Changes nothing, and doesn't scan for viruses. |
 | `sef net` | Checks Wi-Fi, router, internet and speed, and says where a problem is. `--quick` skips the speed test. |
-| `sef report` | Saves a checkup as a SEF-branded page to email or print. Try `sef report --client "Pat Lee" --net`. |
+| `sef report` | Saves a checkup and security check as a SEF-branded page to email or print. Try `sef report --client "Pat Lee" --net`. |
 | `sef brand` | Shows the SEF colors, fonts and logo. `sef brand blue` copies one. |
 | `sef config` | Shows where the settings file is, creating it if needed. |
 | `sef update` | Updates sef to the newest release. |
@@ -37,7 +39,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 
 `repair`, `clean`, `setup`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
 
-`net` measures speed with Apple's speed test service. Reports leave out IP addresses and file names.
+`net` measures speed with Apple's speed test service. Reports leave out IP addresses and file names. They do list security problems, so only send one to the person it's about.
 
 ## Settings
 
@@ -46,11 +48,12 @@ Settings stay on your computer, not in this repo. Run `sef config` to find the f
 ```json
 {
   "project_dirs": ["~/code"],
-  "stale_days": 30
+  "stale_days": 30,
+  "bundles": { "office": ["chrome", "zoom", "slack"] }
 }
 ```
 
-`clean` looks in `project_dirs` for `node_modules` in projects with no changes in the last `stale_days` days.
+`clean` looks in `project_dirs` for `node_modules` in projects with no changes in the last `stale_days` days. `sef setup --save` writes `bundles` for you.
 
 ## Develop
 

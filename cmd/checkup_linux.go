@@ -176,8 +176,10 @@ func snapshot() (map[string]process, float64) {
 	for _, file := range files {
 		dir := filepath.Dir(file)
 		name, parent, cpu, ok := parseStat(readText(file))
-		if own := strconv.Itoa(os.Getpid()); !ok || parent == own || filepath.Base(dir) == own {
-			continue // it ended just now, or it's sef checking things
+		if own := strconv.Itoa(os.Getpid()); !ok || parent == own || filepath.Base(dir) == own || parent == "2" {
+			// It ended just now, it's sef checking things, or it's a part of Linux itself,
+			// which all belong to process 2.
+			continue
 		}
 		// Names are cut off at 15 letters, so look at how it was started.
 		command, _, _ := strings.Cut(readText(filepath.Join(dir, "cmdline")), "\x00")

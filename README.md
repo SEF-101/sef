@@ -20,8 +20,9 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 
 | Command | What it does |
 | --- | --- |
-| `sef tuneup` | Checks the computer, offers to clear caches, old files and startup items, then saves a before and after report. Asks before every change. Try `sef tuneup --client "Pat Lee"`. |
+| `sef tuneup` | Checks the computer, offers to clear caches, old files and startup items and to fix security problems, then saves a before and after report. Asks before every change. Try `sef tuneup --client "Pat Lee"`. |
 | `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. `--save office` saves your picks as a bundle, and `--bundle office` installs it. Uses Homebrew on Mac and winget on Windows. |
+| `sef upgrade` | Lists apps with a newer version and updates the ones you pick. `sef upgrade zoom` updates one. Uses Homebrew on Mac and winget on Windows. |
 | `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. Videos and HEIC photos on Windows need `sef setup ffmpeg` first. |
 | `sef convert` | Saves copies that open anywhere: iPhone photos (HEIC) become JPG, and videos become MP4. `--to png` or `--to pdf` makes something else, and several pictures go in one PDF. Windows needs `sef setup ffmpeg` first for HEIC and videos. |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
@@ -30,6 +31,8 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef startup` | Lists what opens at startup. `sef startup off spotify` turns one off, and `on` turns it back on. |
 | `sef checkup` | Checks disk, personal files, startup items, security, memory, battery, updates, and what is using the most. Changes nothing. |
 | `sef security` | Checks disk encryption, the firewall, updates, screen lock, remote access and more, and says how to fix each problem. Changes nothing, and doesn't scan for viruses. |
+| `sef secure` | Offers to fix what `security` finds, one question at a time, then checks again. Some fixes open the settings page for you to finish. |
+| `sef specs` | Shows the model, serial number, processor, memory, storage, screens and warranty page. `--copy` copies them, and `--client "Pat Lee"` saves them as a SEF-branded page. |
 | `sef net` | Checks Wi-Fi, router, internet and speed, and says where a problem is. `--quick` skips the speed test. |
 | `sef report` | Saves a checkup and security check as a SEF-branded page to email or print. Try `sef report --client "Pat Lee" --net`. |
 | `sef brand` | Shows the SEF colors, fonts and logo. `sef brand blue` copies one. |
@@ -37,7 +40,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef update` | Updates sef to the newest release. |
 | `sef uninstall` | Removes sef, its settings and its saved scan, after asking. `--keep-settings` leaves the settings. |
 
-`repair`, `clean`, `setup`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
+`repair`, `clean`, `setup`, `upgrade`, `secure`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
 
 `net` measures speed with Apple's speed test service. Reports leave out IP addresses and file names. They do list security problems, so only send one to the person it's about.
 

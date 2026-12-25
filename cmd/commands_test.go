@@ -146,6 +146,58 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, out, "System", "Disk encryption", "Firewall", "Auto updates", "Screen lock", "Remote access", "Updates")
 		mustNotContain(t, out, "Couldn't check", "Took too long")
 	},
+	"secure": func(t *testing.T, sef sefRunner) {
+		// GitHub's machines come with plenty turned off.
+		problems := []string{"! Firewall", "! Auto updates"}
+		if runtime.GOOS == "windows" {
+			problems = []string{"! Sign-in", "Change prompts  Programs can", "Remote Desktop"}
+		}
+		mustContain(t, sef.run(t, "secure", "--dry-run"), "nothing was changed")
+		mustContain(t, sef.runWith(t, "", "secure"), "Nothing about security was changed")
+		before := sef.run(t, "security")
+		mustContain(t, before, problems...)
+		// Two answers, for the fixes that --yes doesn't cover.
+		mustContain(t, sef.runWith(t, "y\ny\n", "secure", "--yes"), "Checking again", "Fixed ")
+		mustNotContain(t, sef.run(t, "security"), problems...)
+	},
+	"specs": func(t *testing.T, sef sefRunner) {
+		page := filepath.Join(t.TempDir(), "specs.html")
+		mustContain(t, sef.run(t, "specs", "--copy", "--client", "Pat Lee", "--no-open", "--out", page),
+			"Computer", "Processor", "Memory", "Storage", "System", "Copied")
+		html, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(html), "<h1>Computer specs</h1>", "For Pat Lee", "Processor")
+		mustNotContain(t, string(html), "Everything looks good")
+	},
+	"upgrade": func(t *testing.T, sef sefRunner) {
+		if runtime.GOOS == "windows" {
+			if out, err := exec.Command("winget", "install", "--id", "jqlang.jq", "--exact", "--version", "1.7.1", "--source", "winget",
+				"--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity").CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+		}
+		waiting := sef.run(t, "upgrade", "--dry-run")
+		small := ""
+		for _, name := range []string{"jq", "yq", "xcbeautify", "GitHub CLI", "swiftlint", "zstd", "xz", "lz4", "git-lfs", "pkgconf", "unxip", "ca-certificates"} {
+			if strings.Contains(waiting, ". "+name+" ") {
+				small = name
+				break
+			}
+		}
+		if small == "" {
+			if runtime.GOOS == "windows" {
+				t.Fatal("the old jq isn't listed")
+			}
+			t.Log("nothing small to update on this machine")
+			return
+		}
+		sef.runWith(t, "\n", "upgrade", small)
+		mustContain(t, sef.run(t, "upgrade", "--dry-run"), ". "+small+" ") // Enter means none
+		mustContain(t, sef.run(t, "upgrade", small, "--yes"), "Updated 1 of 1")
+		mustNotContain(t, sef.run(t, "upgrade", "--dry-run"), ". "+small+" ")
+	},
 	"setup": func(t *testing.T, sef sefRunner) {
 		mustContain(t, sef.run(t, "setup", "--save", "Office", "chrome", "putty", "keka"), "Saved office", "sef setup chrome putty keka")
 		mustContain(t, sef.run(t, "setup", "--bundles"), "office", "chrome putty keka")
@@ -326,7 +378,7 @@ Set-ItemProperty $store State 2 -Type DWord`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		mustContain(t, string(html), "Computer tune-up", "For Pat Lee", "Cleared", "Moved 1 old file")
+		mustContain(t, string(html), "Computer tune-up", "For Pat Lee", "Cleared", "Moved 1 old file", "<h2>Security</h2>")
 		mustNotContain(t, string(html), "private name", "Nothing was changed")
 	},
 	"uninstall": func(t *testing.T, sef sefRunner) {

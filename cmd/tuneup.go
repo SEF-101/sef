@@ -24,7 +24,9 @@ func init() {
 	tuneup := &cobra.Command{
 		Use:   "tuneup",
 		Short: "Check, clean and speed up this computer, step by step",
-		Long: "Check health and security, offer to clear caches, move big old files to the\n" + trashName + " and turn off startup items, then save a SEF-branded report of what changed.\n\n" +
+		Long: "Check health and security, offer to clear caches, move big old files to the\n" +
+			trashName + ", turn off startup items and fix security problems, then save a SEF-branded\n" +
+			"report of what changed.\n\n" +
 			"It asks before every change. Press Enter to skip a step.",
 		Example: "  sef tuneup --client \"Pat Lee\"",
 		Args:    cobra.NoArgs,
@@ -35,9 +37,10 @@ func init() {
 			ctx, out := cmd.Context(), cmd.OutOrStdout()
 			in := bufio.NewReader(cmd.InOrStdin())
 
-			fmt.Fprint(out, "1 of 4: Checkup. Looking for updates can take a minute.\n\n")
+			fmt.Fprint(out, "1 of 5: Checkup. Looking for updates can take a minute.\n\n")
 			groups := checkGroups(ctx, out)
-			before := groups[0].Rows
+			before, risks := groups[0].Rows, groups[1].Rows
+			safer := risks
 
 			// A step that fails shouldn't stop the others.
 			var done []string
@@ -49,8 +52,16 @@ func init() {
 				{"Caches", tuneCaches},
 				{"Big old files", tuneFiles},
 				{"Startup", tuneStartup},
+				{"Security", func(ctx context.Context, in *bufio.Reader, out io.Writer, dryRun bool) (string, error) {
+					fixed, after, err := fixSecurity(ctx, in, out, risks, dryRun, false)
+					safer = after
+					if len(fixed) == 0 {
+						return "", err
+					}
+					return "Fixed security problems: " + strings.Join(fixed, ", "), err
+				}},
 			} {
-				fmt.Fprintf(out, "\n%d of 4: %s\n\n", i+2, step.title)
+				fmt.Fprintf(out, "\n%d of 5: %s\n\n", i+2, step.title)
 				did, err := step.run(ctx, in, out, dryRun)
 				if did != "" {
 					done = append(done, did)
@@ -71,13 +82,13 @@ func init() {
 				again := checkFor(ctx, checksNamed("Disk", "Personal files", "Startup"), func([]finding) {})
 				after = updated(before, again)
 			}
-			report := newReport(client, time.Now(), []reportGroup{{"This computer", after}, groups[1]})
+			report := newReport(client, time.Now(), []reportGroup{{"This computer", after}, {"Security", safer}})
 			report.Title = "Computer tune-up"
 			report.Done = done
 			if len(done) == 0 {
 				report.Done = []string{"Checked this computer. Nothing was changed."}
 			} else {
-				report.Changes = changes(before, after)
+				report.Changes = append(changes(before, after), changes(risks, updated(risks, safer))...)
 			}
 			for _, c := range report.Changes {
 				fmt.Fprintf(out, "  %s\n    before  %s\n    after   %s\n", c.Name, c.Before, c.After)

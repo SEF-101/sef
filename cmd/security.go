@@ -28,6 +28,9 @@ func init() {
 			checks := append(slices.Clone(securityChecks), checksNamed("Updates")...)
 			found := checkFor(cmd.Context(), checks, func(f []finding) { printFindings(out, f) })
 			fmt.Fprintf(out, "\n%s\n", summary(found))
+			if slices.ContainsFunc(found, func(f finding) bool { return f.Name != "Updates" && (f.Status == warn || f.Status == bad) }) {
+				fmt.Fprintln(out, "To fix these one by one: sef secure")
+			}
 			return nil
 		},
 	})

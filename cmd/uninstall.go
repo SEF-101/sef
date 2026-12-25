@@ -45,6 +45,13 @@ func init() {
 			if _, err := os.Lstat(history); keepSettings || errors.Is(err, fs.ErrNotExist) {
 				history = ""
 			}
+			checkups, err := checkupsPath()
+			if err != nil {
+				return err
+			}
+			if _, err := os.Lstat(checkups); keepSettings || errors.Is(err, fs.ErrNotExist) {
+				checkups = ""
+			}
 			pathEntry, err := hasPathEntry(filepath.Dir(program))
 			if err != nil {
 				return err
@@ -57,6 +64,9 @@ func init() {
 			}
 			if history != "" {
 				fmt.Fprintln(out, "  Saved scan", history)
+			}
+			if checkups != "" {
+				fmt.Fprintln(out, "  Checkups  ", checkups)
 			}
 			if pathEntry {
 				fmt.Fprintln(out, "  PATH entry", filepath.Dir(program))
@@ -77,7 +87,7 @@ func init() {
 					return err
 				}
 			}
-			for _, file := range []string{settings, history} {
+			for _, file := range []string{settings, history, checkups} {
 				if file == "" {
 					continue
 				}
@@ -99,7 +109,7 @@ func init() {
 	}
 	uninstall.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would go without removing it")
 	uninstall.Flags().BoolVarP(&yes, "yes", "y", false, "uninstall without asking")
-	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings and saved scan")
+	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings, saved scan and saved checkups")
 	rootCmd.AddCommand(uninstall)
 }
 

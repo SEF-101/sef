@@ -68,7 +68,7 @@ footer a { color: var(--link); }
 {{end}}</dl>
 </section>
 {{end}}{{if .Changes}}<section>
-<h2>Before and after</h2>
+<h2>{{.ChangesTitle}}</h2>
 <dl class="rows">
 {{range .Changes}}<div class="row"><dt>{{.Name}}</dt><dd>{{.Before}}</dd><dd class="after">{{.After}}</dd></div>
 {{end}}</dl>

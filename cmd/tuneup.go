@@ -90,9 +90,8 @@ func init() {
 			} else {
 				report.Changes = append(changes(before, after), changes(risks, updated(risks, safer))...)
 			}
-			for _, c := range report.Changes {
-				fmt.Fprintf(out, "  %s\n    before  %s\n    after   %s\n", c.Name, c.Before, c.After)
-			}
+			printChanges(out, report.Changes)
+			rememberQuietly(out, "tuneup", append(slices.Clone(after), safer...))
 			path, err := saveReport(file, report)
 			if err != nil {
 				return errors.Join(append(errs, err)...)

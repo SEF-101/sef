@@ -22,8 +22,9 @@ func init() {
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "checkup",
 		Short: "Check this computer's health and what is slowing it down",
-		Long: "Check disk space, memory, battery, security, updates, what opens at startup, and which\n" +
-			"apps are using the most. It only looks: nothing on the computer is changed.\n\n" +
+		Long: "Check disk space, memory, battery, security, updates, crashes, what opens at startup,\n" +
+			"and which apps are using the most. It only looks: nothing on the computer is changed.\n" +
+			"The result is kept on this computer for sef history.\n\n" +
 			"On a Mac, your terminal may ask for permission to look in your folders and to\n" +
 			"control System Events, which keeps the list of login items.",
 		Args: cobra.NoArgs,
@@ -37,6 +38,9 @@ func init() {
 			fmt.Fprint(out, "Checking this computer. Looking for updates can take a minute.\n\n")
 			found := runChecks(ctx, checkupChecks, func(f []finding) { printFindings(out, f) })
 			fmt.Fprintf(out, "\n%s\n", summary(found))
+			if before := rememberQuietly(out, "checkup", found); before != nil {
+				fmt.Fprintf(out, "To see what changed since %s: sef history\n", before.When.Format(dayFormat))
+			}
 			return nil
 		},
 	})

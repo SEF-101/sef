@@ -30,11 +30,13 @@ type reportData struct {
 	Client   string
 	Date     string
 	Summary  string
-	// Done and Changes are only in tune-up reports.
-	Done    []string
-	Changes []change
-	Fix     []finding
-	Groups  []reportGroup
+	// Done is only in tune-up reports.
+	Done []string
+	// Changes are from a tune-up, or since an earlier checkup.
+	Changes      []change
+	ChangesTitle string
+	Fix          []finding
+	Groups       []reportGroup
 }
 
 // change is a finding that a tune-up made different.
@@ -62,6 +64,7 @@ func init() {
 		Use:   "report",
 		Short: "Save a checkup as a SEF-branded page to give a client",
 		Long: "Run a checkup and save it as a SEF-branded web page that can be emailed or printed.\n" +
+			"After an earlier checkup, it also shows what changed since then.\n" +
 			"IP addresses are left out. The page does list the apps using the most power and memory,\n" +
 			"and any security problems, so only send it to the person it's about.",
 		Example: "  sef report --client \"Pat Lee\" --net",
@@ -82,7 +85,11 @@ func init() {
 				cancel()
 			}
 
-			path, err := saveReport(file, newReport(client, time.Now(), groups))
+			data := newReport(client, time.Now(), groups)
+			if before := rememberQuietly(out, "report", allRows(groups)); before != nil {
+				data.Changes, data.ChangesTitle = sinceThen(before.Rows, allRows(groups)), sinceTitle(*before)
+			}
+			path, err := saveReport(file, data)
 			if err != nil {
 				return err
 			}
@@ -109,7 +116,7 @@ func checkGroups(ctx context.Context, out io.Writer) []reportGroup {
 }
 
 func newReport(client string, now time.Time, groups []reportGroup) reportData {
-	data := reportData{Wordmark: wordmarkPath(), Title: "Computer checkup", Client: client, Date: now.Format("January 2, 2006")}
+	data := reportData{Wordmark: wordmarkPath(), Title: "Computer checkup", Client: client, ChangesTitle: "Before and after", Date: now.Format("January 2, 2006")}
 	var all []finding
 	for _, g := range groups {
 		var public []finding

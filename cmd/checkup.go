@@ -22,8 +22,8 @@ func init() {
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "checkup",
 		Short: "Check this computer's health and what is slowing it down",
-		Long: "Check disk space, memory, battery, updates, what opens at startup, and which apps\n" +
-			"are using the most. It only looks: nothing on the computer is changed.\n\n" +
+		Long: "Check disk space, memory, battery, security, updates, what opens at startup, and which\n" +
+			"apps are using the most. It only looks: nothing on the computer is changed.\n\n" +
 			"On a Mac, your terminal may ask for permission to look in your folders and to\n" +
 			"control System Events, which keeps the list of login items.",
 		Args: cobra.NoArgs,

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -61,22 +62,24 @@ func init() {
 		Use:   "report",
 		Short: "Save a checkup as a SEF-branded page to give a client",
 		Long: "Run a checkup and save it as a SEF-branded web page that can be emailed or printed.\n" +
-			"IP addresses are left out. The page does list the apps using the most power and memory.",
+			"IP addresses are left out. The page does list the apps using the most power and memory,\n" +
+			"and any security problems, so only send it to the person it's about.",
 		Example: "  sef report --client \"Pat Lee\" --net",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(checkupChecks) == 0 {
 				return fmt.Errorf("report does not work on %s yet", runtime.GOOS)
 			}
-			ctx, cancel := context.WithTimeout(cmd.Context(), checkupTimeout)
-			defer cancel()
 			out := cmd.OutOrStdout()
 			show := func(f []finding) { printFindings(out, f) }
 
 			fmt.Fprint(out, "Checking this computer. Looking for updates can take a minute.\n\n")
-			groups := []reportGroup{{"This computer", runChecks(ctx, checkupChecks, show)}}
+			groups := checkGroups(cmd.Context(), out)
 			if withNet {
+				fmt.Fprint(out, "\nNetwork\n\n")
+				ctx, cancel := context.WithTimeout(cmd.Context(), checkupTimeout)
 				groups = append(groups, reportGroup{"Network", checkNet(ctx, true, show)})
+				cancel()
 			}
 
 			path, err := saveReport(file, newReport(client, time.Now(), groups))
@@ -95,6 +98,14 @@ func init() {
 	report.Flags().BoolVar(&withNet, "net", false, "include the network checks and speed test")
 	report.Flags().BoolVar(&noOpen, "no-open", false, "save it without opening it")
 	rootCmd.AddCommand(report)
+}
+
+// checkGroups runs everything that goes on a page about this computer.
+func checkGroups(ctx context.Context, out io.Writer) []reportGroup {
+	show := func(f []finding) { printFindings(out, f) }
+	groups := []reportGroup{{"This computer", checkFor(ctx, fullChecks(), show)}}
+	fmt.Fprint(out, "\nSecurity\n\n")
+	return append(groups, reportGroup{"Security", checkFor(ctx, securityChecks, show)})
 }
 
 func newReport(client string, now time.Time, groups []reportGroup) reportData {

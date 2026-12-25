@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -48,6 +49,9 @@ func runChecks(ctx context.Context, checks []check, show func([]finding)) []find
 			found, err := c.run(ctx)
 			if err != nil {
 				found = []finding{{Name: c.name, Value: "Couldn't check this", Status: unknown}}
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					found[0].Value = "Took too long to check. Try again later"
+				}
 			}
 			results[i] <- found
 		}()

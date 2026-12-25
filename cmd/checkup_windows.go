@@ -13,6 +13,7 @@ var checkupChecks = []check{
 	{"Disk", checkDisk},
 	{"Personal files", checkPersonal},
 	{"Startup", checkStartup},
+	{"Security", checkSecurity},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},
 	{"Updates", checkUpdates},

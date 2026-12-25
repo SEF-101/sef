@@ -24,8 +24,7 @@ func init() {
 	tuneup := &cobra.Command{
 		Use:   "tuneup",
 		Short: "Check, clean and speed up this computer, step by step",
-		Long: "Run a checkup, offer to clear caches, move big old files to the " + trashName + " and turn\n" +
-			"off startup items, then save a SEF-branded report of what changed.\n\n" +
+		Long: "Check health and security, offer to clear caches, move big old files to the\n" + trashName + " and turn off startup items, then save a SEF-branded report of what changed.\n\n" +
 			"It asks before every change. Press Enter to skip a step.",
 		Example: "  sef tuneup --client \"Pat Lee\"",
 		Args:    cobra.NoArgs,
@@ -37,7 +36,8 @@ func init() {
 			in := bufio.NewReader(cmd.InOrStdin())
 
 			fmt.Fprint(out, "1 of 4: Checkup. Looking for updates can take a minute.\n\n")
-			before := checkFor(ctx, checkupChecks, func(f []finding) { printFindings(out, f) })
+			groups := checkGroups(ctx, out)
+			before := groups[0].Rows
 
 			// A step that fails shouldn't stop the others.
 			var done []string
@@ -71,7 +71,7 @@ func init() {
 				again := checkFor(ctx, checksNamed("Disk", "Personal files", "Startup"), func([]finding) {})
 				after = updated(before, again)
 			}
-			report := newReport(client, time.Now(), []reportGroup{{"This computer", after}})
+			report := newReport(client, time.Now(), []reportGroup{{"This computer", after}, groups[1]})
 			report.Title = "Computer tune-up"
 			report.Done = done
 			if len(done) == 0 {

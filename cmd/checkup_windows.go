@@ -18,6 +18,7 @@ var checkupChecks = []check{
 	{"Security", checkSecurity},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},
+	{"Crashes", checkCrashes},
 	{"Updates", checkUpdates},
 }
 

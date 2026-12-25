@@ -23,6 +23,7 @@ var checkupChecks = []check{
 	{"Memory", checkMemory},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},
+	{"Crashes", checkCrashes},
 	{"Updates", checkUpdates},
 }
 
@@ -159,15 +160,20 @@ func parseProcesses(text string, cores int) []process {
 		if cpuErr != nil || memoryErr != nil {
 			continue
 		}
-		// "Slack Helper (Renderer)" is part of Slack.
-		name, _, _ := strings.Cut(strings.Join(fields[2:], " "), " Helper")
-		// Unnamed system parts look like com.apple.Virtualization.VirtualMachine.
-		if strings.HasPrefix(name, "com.apple.") {
-			name = name[strings.LastIndex(name, ".")+1:]
-		}
-		running = append(running, process{name, cpu / float64(cores), memory * 1024})
+		running = append(running, process{appName(strings.Join(fields[2:], " ")), cpu / float64(cores), memory * 1024})
 	}
 	return running
+}
+
+// appName is the app that a program belongs to.
+func appName(program string) string {
+	// "Slack Helper (Renderer)" is part of Slack.
+	name, _, _ := strings.Cut(program, " Helper")
+	// Unnamed system parts look like com.apple.Virtualization.VirtualMachine.
+	if strings.HasPrefix(name, "com.apple.") {
+		name = name[strings.LastIndex(name, ".")+1:]
+	}
+	return name
 }
 
 func checkUpdates(ctx context.Context) ([]finding, error) {

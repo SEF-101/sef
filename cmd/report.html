@@ -59,7 +59,7 @@ footer a { color: var(--link); }
 <p class="tagline"><b>S</b>oftware &amp; <b>E</b>lectronics <b>F</b>irm</p>
 <h1>{{.Title}}</h1>
 <p class="meta">{{with .Client}}For {{.}}, {{end}}{{.Date}}</p>
-<p class="summary">{{.Summary}}</p>
+{{with .Summary}}<p class="summary">{{.}}</p>{{end}}
 </header>
 {{if .Done}}<section>
 <h2>What was done</h2>

@@ -98,3 +98,31 @@ func specBattery(ctx context.Context) ([]finding, error) {
 	}
 	return found, err
 }
+
+// realValue drops what makers leave in when they don't fill a number in.
+func realValue(text string) string {
+	text = strings.TrimSpace(text)
+	for _, filler := range []string{"o.e.m", "default string", "system serial", "none", "not specified", "invalid", "sku"} {
+		if strings.Contains(strings.ToLower(text), filler) {
+			return ""
+		}
+	}
+	if strings.Trim(text, "0") == "" {
+		return ""
+	}
+	return text
+}
+
+func warrantyPage(maker string) string {
+	for name, page := range map[string]string{
+		"dell": "https://www.dell.com/support/home", "alienware": "https://www.dell.com/support/home",
+		"lenovo": "https://pcsupport.lenovo.com/warranty-lookup",
+		"hp":     "https://support.hp.com/check-warranty", "hewlett": "https://support.hp.com/check-warranty",
+		"asus": "https://www.asus.com/support/warranty-status-inquiry",
+	} {
+		if strings.HasPrefix(strings.ToLower(maker), name) {
+			return page
+		}
+	}
+	return ""
+}

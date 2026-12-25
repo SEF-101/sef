@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
-	"time"
 )
 
 func currentNetwork(ctx context.Context) (network, error) {
@@ -31,16 +30,6 @@ func currentNetwork(ctx context.Context) (network, error) {
 		n.signal, n.link = parseWiFi(text, n.device)
 	}
 	return n, nil
-}
-
-func parsePings(text string) []time.Duration {
-	var times []time.Duration
-	for _, match := range regexp.MustCompile(`time=([\d.]+) ms`).FindAllStringSubmatch(text, -1) {
-		if ms, err := strconv.ParseFloat(match[1], 64); err == nil {
-			times = append(times, time.Duration(ms*float64(time.Millisecond)))
-		}
-	}
-	return times
 }
 
 // parseWiFi finds the signal for device, or 0 when that device isn't on Wi-Fi.

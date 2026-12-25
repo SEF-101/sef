@@ -71,7 +71,7 @@ func TestDiagnose(t *testing.T) {
 func TestReport(t *testing.T) {
 	data := newReport("<Pat>", time.Now(), []reportGroup{{"This computer", []finding{
 		{Name: "Updates", Value: "3 waiting", Status: warn},
-		{Name: "Disk", Value: "Full", Status: bad, Run: "sef clean"},
+		{Name: "Disk", Value: "Full", Status: bad, Run: "sef space"},
 		{Name: "Local address", Value: "10.0.0.5", Status: info, Private: true},
 	}}})
 	if len(data.Fix) != 2 || data.Fix[0].Name != "Disk" {
@@ -85,7 +85,7 @@ func TestReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, leak := range []string{"10.0.0.5", "<Pat>", "sef clean"} {
+	for _, leak := range []string{"10.0.0.5", "<Pat>", "sef space"} {
 		if strings.Contains(string(page), leak) {
 			t.Errorf("report contains %q", leak)
 		}

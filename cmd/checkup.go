@@ -47,7 +47,7 @@ func judgeDisk(free, total int64) finding {
 		f.Status, f.Advice = warn, "Getting full. Clear out what you don't need before it slows things down."
 	}
 	if f.Status != good {
-		f.Run = "sef clean"
+		f.Run = "sef space"
 	}
 	return f
 }

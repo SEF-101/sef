@@ -29,7 +29,7 @@ func leftoverNote() string {
 	if zsh == "" {
 		zsh = home
 	}
-	for _, file := range []string{filepath.Join(zsh, ".zshrc"), filepath.Join(home, ".bash_profile")} {
+	for _, file := range []string{filepath.Join(zsh, ".zshrc"), filepath.Join(home, ".bash_profile"), filepath.Join(home, ".bashrc")} {
 		text, err := os.ReadFile(file)
 		if err == nil && strings.Contains(string(text), "# added by the sef installer") {
 			return "The installer's PATH line is still in " + file + ". It's harmless, and other tools may use it."

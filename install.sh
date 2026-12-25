@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs sef on a Mac: curl -fsSL https://raw.githubusercontent.com/SEF-101/sef/main/install.sh | sh
+# Installs sef on a Mac or Linux: curl -fsSL https://raw.githubusercontent.com/SEF-101/sef/main/install.sh | sh
 set -eu
 
 # The SEF wordmark: Anton, always #5F98E7.
@@ -22,28 +22,35 @@ EOF
 	printf '\033[0m\n'
 }
 
+# Ubuntu comes with wget but not always curl.
+fetch() {
+	if command -v curl >/dev/null; then curl -fsSL "$1" -o "$2"; else wget -qO "$2" "$1"; fi
+}
+
 main() {
 	base="https://github.com/SEF-101/sef/releases/latest/download"
 	dir="$HOME/.local/bin"
 
-	if [ "$(uname -s)" != "Darwin" ]; then
-		echo "This installer is for Macs. On Windows, use install.ps1." >&2
-		exit 1
-	fi
+	case "$(uname -s)" in
+		Darwin) system="darwin" ;;
+		Linux) system="linux" ;;
+		*) echo "This installer is for Mac and Linux. On Windows, use install.ps1." >&2; exit 1 ;;
+	esac
 	case "$(uname -m)" in
-		arm64) name="sef_darwin_arm64" ;;
-		x86_64) name="sef_darwin_amd64" ;;
-		*) echo "Unsupported Mac: $(uname -m)" >&2; exit 1 ;;
+		arm64 | aarch64) name="sef_${system}_arm64" ;;
+		x86_64) name="sef_${system}_amd64" ;;
+		*) echo "Unsupported kind of processor: $(uname -m)" >&2; exit 1 ;;
 	esac
 
 	wordmark
 	tmp="$(mktemp -d)"
 	trap 'rm -rf "$tmp"' EXIT
 	echo "Downloading sef..."
-	curl -fsSL "$base/$name" -o "$tmp/$name"
-	curl -fsSL "$base/checksums.txt" -o "$tmp/checksums.txt"
+	fetch "$base/$name" "$tmp/$name"
+	fetch "$base/checksums.txt" "$tmp/checksums.txt"
 	want="$(awk -v name="$name" '$2 == name { print $1 }' "$tmp/checksums.txt")"
-	got="$(shasum -a 256 "$tmp/$name" | awk '{ print $1 }')"
+	if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+	got="$($sum "$tmp/$name" | awk '{ print $1 }')"
 	if [ -z "$want" ] || [ "$want" != "$got" ]; then
 		echo "The download does not match its checksum. Nothing was installed." >&2
 		exit 1
@@ -60,7 +67,7 @@ main() {
 	line='export PATH="$HOME/.local/bin:$PATH"'
 	case "${SHELL:-}" in
 		*/zsh) rc="${ZDOTDIR:-$HOME}/.zshrc" ;;
-		*/bash) rc="$HOME/.bash_profile" ;;
+		*/bash) if [ "$system" = "darwin" ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
 		*) echo "Add $dir to your PATH to finish."; return ;;
 	esac
 	if ! grep -qsF "$line" "$rc"; then

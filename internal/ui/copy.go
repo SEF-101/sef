@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Copy puts plain ASCII text on the clipboard.
+// Copy puts text on the clipboard.
 func Copy(text string) error {
 	program := map[string][]string{"darwin": {"pbcopy"}, "windows": {"clip"}}[runtime.GOOS]
 	if runtime.GOOS == "linux" {
@@ -17,8 +17,16 @@ func Copy(text string) error {
 			return err
 		}
 	}
+	if runtime.GOOS == "windows" && strings.ContainsFunc(text, func(r rune) bool { return r > 127 }) {
+		// clip is faster, but only gets plain letters right.
+		program = []string{"powershell", "-NoProfile", "-NonInteractive", "-Command",
+			"$in = New-Object IO.StreamReader([Console]::OpenStandardInput(), [Text.Encoding]::UTF8); Set-Clipboard -Value $in.ReadToEnd()"}
+	}
 	c := exec.Command(program[0], program[1:]...)
 	c.Stdin = strings.NewReader(text)
+	if runtime.GOOS == "darwin" {
+		c.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8") // or accents come out wrong
+	}
 	return c.Run()
 }
 

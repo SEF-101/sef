@@ -71,6 +71,7 @@ var setupApps = []setupApp{
 	{id: "handbrake", name: "HandBrake", group: "Music and video", brew: "handbrake-app", bundle: "HandBrake", winget: "HandBrake.HandBrake", linux: "fr.handbrake.ghb"},
 	{id: "ffmpeg", name: "ffmpeg", group: "Music and video", brew: "ffmpeg", command: "ffmpeg", winget: "Gyan.FFmpeg", linux: "ffmpeg"},
 	{id: "heic", name: "HEIC photo support", group: "Music and video", linux: "libheif-examples"},
+	{id: "ocr", name: "Text reading", group: "Music and video", command: "tesseract", linux: "tesseract-ocr"},
 
 	{id: "figma", name: "Figma", group: "Design", brew: "figma", bundle: "Figma", winget: "Figma.Figma"},
 	{id: "canva", name: "Canva", group: "Design", brew: "canva", bundle: "Canva", winget: "Canva.Canva"},

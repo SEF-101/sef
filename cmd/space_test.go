@@ -27,7 +27,7 @@ func TestSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := newScanner(home)
+	s := newScanner(t.Context(), home)
 	items, err := s.look(home, true)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestSpace(t *testing.T) {
 	}
 
 	var out strings.Builder
-	printSpace(&out, items, s.biggest, home)
+	printSpace(&out, items, s.biggest, home, false)
 	text := out.String()
 	mustContain(t, text, "Library", "(app.db", "(trip", "total")
 	mustNotContain(t, text, "shortcut")
@@ -66,7 +66,7 @@ func TestSpaceListsOnlyTheBiggest(t *testing.T) {
 	for i := range spaceRows + 3 {
 		writeFile(t, filepath.Join(home, string(rune('a'+i))), strings.Repeat("x", (i+1)*10_000))
 	}
-	s := newScanner(home)
+	s := newScanner(t.Context(), home)
 	items, err := s.look(home, true)
 	if err != nil {
 		t.Fatal(err)
@@ -75,14 +75,14 @@ func TestSpaceListsOnlyTheBiggest(t *testing.T) {
 		t.Errorf("biggest files are %+v", s.biggest)
 	}
 	var out strings.Builder
-	printSpace(&out, items, nil, home)
+	printSpace(&out, items, nil, home, false)
 	mustContain(t, out.String(), "3 smaller items")
 	mustNotContain(t, out.String(), "look inside")
 }
 
 func TestIsYours(t *testing.T) {
 	home := t.TempDir()
-	s := newScanner(home)
+	s := newScanner(t.Context(), home)
 	for path, want := range map[string]bool{
 		".":                             true,
 		"Downloads/old":                 true,

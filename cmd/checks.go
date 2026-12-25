@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -110,4 +111,15 @@ func output(ctx context.Context, name string, args ...string) (string, error) {
 	c.Stdout = &stdout
 	err := c.Run()
 	return strings.TrimSpace(stdout.String()), err
+}
+
+// checksNamed picks some of the checkup's checks.
+func checksNamed(names ...string) []check {
+	var picked []check
+	for _, c := range checkupChecks {
+		if slices.Contains(names, c.name) {
+			picked = append(picked, c)
+		}
+	}
+	return picked
 }

@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"bufio"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,15 +28,19 @@ const spaceRows = 10
 const scanSlots = 64
 
 func init() {
-	rootCmd.AddCommand(&cobra.Command{
+	var old, copies, trash bool
+
+	space := &cobra.Command{
 		Use:   "space [folder]",
 		Short: "Show what is filling the disk, biggest first",
-		Long: "Show the biggest folders and files in your home folder, plus installed apps.\n" +
-			"Name a folder to look inside that one instead.\n\n" +
-			"It only looks: nothing is deleted. Files kept online by iCloud or OneDrive don't\n" +
-			"count, because they take no space here. On a Mac, your terminal may ask for\n" +
-			"permission to look in some folders. Any you refuse are left out.",
-		Args: cobra.MaximumNArgs(1),
+		Long: "Show the biggest folders and files in your home folder, plus installed apps, and\n" +
+			"what grew since an earlier scan. Name a folder to look inside that one instead.\n\n" +
+			"Nothing is deleted. With --trash you can pick files to move to the " + trashName + ".\n" +
+			"Files kept online by iCloud or OneDrive don't count, because they take no space\n" +
+			"here. On a Mac, your terminal may ask for permission to look in some folders. Any\n" +
+			"you refuse are left out.",
+		Example: "  sef space\n  sef space --old --trash\n  sef space ~/Downloads --duplicates",
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 			home, err := os.UserHomeDir()
@@ -53,47 +59,102 @@ func init() {
 				return fmt.Errorf("%s is a file, not a folder", root)
 			}
 
-			if len(args) == 0 {
-				for _, c := range checkupChecks {
-					if c.name != "Disk" {
-						continue
-					}
-					if found, err := c.run(cmd.Context()); err == nil && len(found) > 0 {
-						fmt.Fprintf(out, "%s.\n", found[0].Value)
-					}
+			var s *scanner
+			var files []spaceItem // the ones that can go to the Trash
+			var groups [][]spaceItem
+			if old || copies {
+				fmt.Fprint(out, "Looking through your files. This can take a few minutes on a slow or very full disk.\n\n")
+				if s, err = personalFiles(cmd.Context(), home, root); err != nil {
+					return err
 				}
-			}
-			fmt.Fprint(out, "Adding up sizes. This can take a few minutes on a slow or very full disk.\n\n")
-
-			s := newScanner(home)
-			items, err := s.look(root, s.isYours(root))
-			if err != nil {
-				return err
-			}
-			if len(args) == 0 {
-				for _, dir := range systemFolders() {
-					// Missing ones are fine: not every computer has them all.
-					if inside, err := s.look(dir, false); err == nil {
-						items = append(items, sumUp(dir, inside))
+				if old {
+					files = oldFiles(s.files, time.Now().AddDate(-1, 0, 0))
+					printOld(out, files, home, trash)
+					files = files[:min(spaceRows, len(files))]
+				} else {
+					if groups, err = duplicates(cmd.Context(), s.files); err != nil {
+						return err
 					}
+					printDuplicates(out, groups, home, trash)
+					groups = groups[:min(spaceRows, len(groups))]
+					files = slices.Concat(groups...)
 				}
-			}
-			printSpace(out, items, s.biggest, home)
-			if s.unreadable > 0 {
-				fmt.Fprintf(out, "\nCouldn't look in %s, so the real total is higher.\n", count(s.unreadable, "folder"))
-				if runtime.GOOS == "darwin" {
-					fmt.Fprintln(out, "To include more, turn on your terminal app in System Settings > Privacy & Security > Full Disk Access.")
+				printUnreadable(out, s.unreadable)
+			} else {
+				if s, err = showSpace(cmd.Context(), out, home, root, len(args) == 0, trash); err != nil {
+					return err
 				}
+				files = s.biggest
 			}
-			return nil
+			if !trash {
+				return nil
+			}
+			_, err = offerTrash(cmd.Context(), bufio.NewReader(cmd.InOrStdin()), out, files, groups)
+			return err
 		},
-	})
+	}
+	space.Flags().BoolVar(&old, "old", false, "list big files not changed in over a year")
+	space.Flags().BoolVar(&copies, "duplicates", false, "list big files that have identical copies")
+	space.Flags().BoolVar(&trash, "trash", false, "pick files from the list to move to the "+trashName)
+	space.MarkFlagsMutuallyExclusive("old", "duplicates")
+	rootCmd.AddCommand(space)
+}
+
+// showSpace prints the biggest folders and files in root, plus installed apps and
+// what grew when looking at the whole computer.
+func showSpace(ctx context.Context, out io.Writer, home, root string, whole, numbered bool) (*scanner, error) {
+	if whole {
+		for _, f := range runChecks(ctx, checksNamed("Disk"), func([]finding) {}) {
+			fmt.Fprintf(out, "%s.\n", f.Value)
+		}
+	}
+	fmt.Fprint(out, "Adding up sizes. This can take a few minutes on a slow or very full disk.\n\n")
+
+	s := newScanner(ctx, home)
+	items, err := s.look(root, s.isYours(root))
+	if err != nil {
+		return nil, err
+	}
+	if whole {
+		for _, dir := range systemFolders() {
+			// Missing ones are fine: not every computer has them all.
+			if inside, err := s.look(dir, false); err == nil {
+				items = append(items, sumUp(dir, inside))
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	printSpace(out, items, s.biggest, home, numbered)
+	if whole {
+		path, err := historyPath()
+		if err == nil {
+			err = compareSpace(out, path, items, s.unreadable, home, time.Now())
+		}
+		if err != nil {
+			fmt.Fprintf(out, "\nCouldn't save this scan to compare with next time: %v\n", err)
+		}
+	}
+	printUnreadable(out, s.unreadable)
+	return s, nil
+}
+
+func printUnreadable(out io.Writer, folders int) {
+	if folders == 0 {
+		return
+	}
+	fmt.Fprintf(out, "\nCouldn't look in %s, so there may be more.\n", count(folders, "folder"))
+	if runtime.GOOS == "darwin" {
+		fmt.Fprintln(out, "To include more, turn on your terminal app in System Settings > Privacy & Security > Full Disk Access.")
+	}
 }
 
 // spaceItem is a file or folder and the disk space it takes.
 type spaceItem struct {
 	path    string
-	size    int64
+	size    int64 // on the disk
+	length  int64 // of a file's contents, which can differ from size
 	folder  bool
 	changed time.Time   // files only
 	inside  []spaceItem // only filled in for the folders that are listed
@@ -109,17 +170,21 @@ func sumUp(path string, inside []spaceItem) spaceItem {
 
 // scanner adds up folders, several at a time.
 type scanner struct {
+	ctx   context.Context
 	home  string
 	slots chan struct{}
 	links sync.Map // files with several names, so each counts once
+	// filesOnly collects every personal file and skips folders that apps manage.
+	filesOnly bool
 
 	mu         sync.Mutex
 	biggest    []spaceItem
+	files      []spaceItem // only with filesOnly
 	unreadable int
 }
 
-func newScanner(home string) *scanner {
-	return &scanner{home: home, slots: make(chan struct{}, scanSlots)}
+func newScanner(ctx context.Context, home string) *scanner {
+	return &scanner{ctx: ctx, home: home, slots: make(chan struct{}, scanSlots)}
 }
 
 // look lists what is directly in root with sizes. Files count as personal, and so
@@ -137,6 +202,9 @@ func (s *scanner) look(root string, personal bool) ([]spaceItem, error) {
 
 // folder adds up one folder, keeping the items inside it for the given number of levels.
 func (s *scanner) folder(path string, root fs.FileInfo, personal bool, levels int) spaceItem {
+	if s.ctx.Err() != nil {
+		return spaceItem{}
+	}
 	entries, err := os.ReadDir(path)
 	if errors.Is(err, fs.ErrPermission) {
 		s.mu.Lock()
@@ -153,11 +221,12 @@ func (s *scanner) folder(path string, root fs.FileInfo, personal bool, levels in
 		}
 		switch {
 		case info.IsDir():
-			if !onSameDisk(child, info, root) {
+			personal := personal && s.isPersonal(child)
+			if !onSameDisk(child, info, root) || s.filesOnly && !personal {
 				continue
 			}
 			add := func() {
-				inside[i] = s.folder(child, root, personal && s.isPersonal(child), levels-1)
+				inside[i] = s.folder(child, root, personal, levels-1)
 			}
 			select {
 			case s.slots <- struct{}{}:
@@ -175,7 +244,7 @@ func (s *scanner) folder(path string, root fs.FileInfo, personal bool, levels in
 					continue
 				}
 			}
-			inside[i] = spaceItem{path: child, size: size, changed: info.ModTime()}
+			inside[i] = spaceItem{path: child, size: size, length: info.Size(), changed: lastChanged(info)}
 			if personal && !isSystemFile(entry.Name()) {
 				s.noteFile(inside[i])
 			}
@@ -193,6 +262,9 @@ func (s *scanner) folder(path string, root fs.FileInfo, personal bool, levels in
 func (s *scanner) noteFile(file spaceItem) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.filesOnly && file.size > 0 && file.length >= smallestFile {
+		s.files = append(s.files, file)
+	}
 	if file.size == 0 || len(s.biggest) == spaceRows && file.size <= s.biggest[spaceRows-1].size {
 		return
 	}
@@ -242,7 +314,7 @@ func bySize(items []spaceItem) {
 	})
 }
 
-func printSpace(out io.Writer, items, files []spaceItem, home string) {
+func printSpace(out io.Writer, items, files []spaceItem, home string, numbered bool) {
 	total := sumUp("", items).size
 	items = slices.DeleteFunc(items, func(i spaceItem) bool { return i.size == 0 })
 	if len(items) == 0 {
@@ -268,9 +340,7 @@ func printSpace(out io.Writer, items, files []spaceItem, home string) {
 
 	if len(files) > 0 {
 		fmt.Fprintln(out, "\nBiggest files of yours")
-		for _, f := range files {
-			fmt.Fprintf(out, "%10s  %s, changed %s\n", ui.Size(f.size), shortPath(f.path, home), f.changed.Format("Jan 2006"))
-		}
+		printFiles(out, files, home, numbered)
 	}
 	if slices.ContainsFunc(top, func(i spaceItem) bool { return i.folder }) {
 		fmt.Fprintln(out, "\nTo look inside a folder, add it: sef space <folder>")

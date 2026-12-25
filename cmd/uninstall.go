@@ -38,6 +38,13 @@ func init() {
 			if _, err := os.Lstat(settings); keepSettings || errors.Is(err, fs.ErrNotExist) {
 				settings = ""
 			}
+			history, err := historyPath()
+			if err != nil {
+				return err
+			}
+			if _, err := os.Lstat(history); keepSettings || errors.Is(err, fs.ErrNotExist) {
+				history = ""
+			}
 			pathEntry, err := hasPathEntry(filepath.Dir(program))
 			if err != nil {
 				return err
@@ -47,6 +54,9 @@ func init() {
 			fmt.Fprintln(out, "  Program   ", program)
 			if settings != "" {
 				fmt.Fprintln(out, "  Settings  ", settings)
+			}
+			if history != "" {
+				fmt.Fprintln(out, "  Saved scan", history)
 			}
 			if pathEntry {
 				fmt.Fprintln(out, "  PATH entry", filepath.Dir(program))
@@ -67,11 +77,14 @@ func init() {
 					return err
 				}
 			}
-			if settings != "" {
-				if err := os.Remove(settings); err != nil {
+			for _, file := range []string{settings, history} {
+				if file == "" {
+					continue
+				}
+				if err := os.Remove(file); err != nil {
 					return err
 				}
-				os.Remove(filepath.Dir(settings)) // only works when it is empty
+				os.Remove(filepath.Dir(file)) // only works when it is empty
 			}
 			os.Remove(program + ".old") // left by sef update on Windows
 			if err := removeProgram(program); err != nil {
@@ -86,7 +99,7 @@ func init() {
 	}
 	uninstall.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would go without removing it")
 	uninstall.Flags().BoolVarP(&yes, "yes", "y", false, "uninstall without asking")
-	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings file")
+	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings and saved scan")
 	rootCmd.AddCommand(uninstall)
 }
 

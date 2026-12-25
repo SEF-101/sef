@@ -1,15 +1,24 @@
 package cmd
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-var getCompressedFileSize = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetCompressedFileSizeW")
+const trashName = "Recycle Bin"
+
+var (
+	getCompressedFileSize = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetCompressedFileSizeW")
+	shFileOperation       = windows.NewLazySystemDLL("shell32.dll").NewProc("SHFileOperationW")
+)
 
 func systemFolders() []string {
 	var dirs []string
@@ -49,3 +58,46 @@ func sizeOnDisk(path string, info fs.FileInfo) (int64, any) {
 
 // Go doesn't treat links to other drives as folders on Windows, so there is nothing to skip.
 func onSameDisk(string, fs.FileInfo, fs.FileInfo) bool { return true }
+
+// lastChanged is when a file was changed or arrived here, whichever is later. A
+// download can keep a date from long before.
+func lastChanged(info fs.FileInfo) time.Time {
+	changed := info.ModTime()
+	if data, ok := info.Sys().(*syscall.Win32FileAttributeData); ok {
+		if made := time.Unix(0, data.CreationTime.Nanoseconds()); made.After(changed) {
+			return made
+		}
+	}
+	return changed
+}
+
+func moveToTrash(_ context.Context, path string) error {
+	from, err := windows.UTF16FromString(path)
+	if err != nil {
+		return err
+	}
+	from = append(from, 0) // the list of files ends with an extra zero
+	const (
+		remove = 3
+		// Recycle without asking, but have Windows warn first if a file is too big for
+		// the Recycle Bin and would be deleted for good.
+		flags = 0x0040 | 0x0010 | 0x4000
+	)
+	op := struct {
+		window   uintptr
+		action   uint32
+		from, to *uint16
+		flags    uint16
+		aborted  int32
+		names    uintptr
+		title    *uint16
+	}{action: remove, from: &from[0], flags: flags}
+	code, _, _ := shFileOperation.Call(uintptr(unsafe.Pointer(&op)))
+	if code != 0 {
+		return fmt.Errorf("Windows gave error %d", code)
+	}
+	if op.aborted != 0 {
+		return errors.New("it was canceled")
+	}
+	return nil
+}

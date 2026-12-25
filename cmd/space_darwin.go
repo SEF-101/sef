@@ -1,9 +1,16 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"io/fs"
+	"os/exec"
+	"strings"
 	"syscall"
+	"time"
 )
+
+const trashName = "Trash"
 
 // dataless marks files and folders whose contents are only in iCloud.
 const dataless = 0x40000000
@@ -38,4 +45,33 @@ func onSameDisk(path string, info, root fs.FileInfo) bool {
 	}
 	var data syscall.Stat_t
 	return st.Dev == start.Dev || syscall.Stat("/Users", &data) == nil && st.Dev == data.Dev
+}
+
+// lastChanged is when a file was changed or arrived here, whichever is later. A
+// download can keep a date from long before.
+func lastChanged(info fs.FileInfo) time.Time {
+	changed := info.ModTime()
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		if made := time.Unix(st.Birthtimespec.Sec, st.Birthtimespec.Nsec); made.After(changed) {
+			return made
+		}
+	}
+	return changed
+}
+
+func moveToTrash(ctx context.Context, path string) error {
+	text, err := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", `
+		ObjC.import('Foundation')
+		function run(argv) {
+			const error = Ref(), url = $.NSURL.fileURLWithPath(argv[0])
+			const moved = $.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError(url, null, error)
+			return moved ? 'moved' : ObjC.unwrap(error[0].localizedDescription)
+		}`, path).Output()
+	if err != nil {
+		return err
+	}
+	if answer := strings.TrimSpace(string(text)); answer != "moved" {
+		return errors.New(answer)
+	}
+	return nil
 }

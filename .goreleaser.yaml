@@ -1,7 +1,7 @@
 version: 2
 builds:
   - env: [CGO_ENABLED=0]
-    goos: [darwin, windows]
+    goos: [darwin, windows, linux]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags: ["-s -w -X github.com/SEF-101/sef/cmd.version={{ .Version }}"]

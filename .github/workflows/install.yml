@@ -1,4 +1,4 @@
-# Installs the newest release the way a person would, on both systems.
+# Installs the newest release the way a person would, on every system.
 name: install
 on:
   push:
@@ -12,11 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - if: runner.os == 'macOS'
+      - if: runner.os != 'Windows'
         run: |
           sh install.sh
           "$HOME/.local/bin/sef" --version

@@ -63,7 +63,7 @@ func init() {
 					}
 				}
 			}
-			fmt.Fprint(out, "Adding up sizes. This can take a minute.\n\n")
+			fmt.Fprint(out, "Adding up sizes. This can take a few minutes on a slow or very full disk.\n\n")
 
 			s := newScanner(home)
 			items, err := s.look(root, s.isYours(root))

@@ -22,10 +22,12 @@ var commandGroups = []struct {
 	title    string
 	commands []string
 }{
-	{"Check", []string{"checkup", "live", "net", "specs", "score", "history"}},
+	{"Check", []string{"checkup", "live", "watch", "net", "specs", "score", "history"}},
 	{"Fix and clean", []string{"tuneup", "secure", "repair", "clean", "space", "startup"}},
-	{"Apps and files", []string{"setup", "upgrade", "remove", "convert", "shrink", "text", "transcribe", "tidy", "qr"}},
+	{"Files", []string{"search", "convert", "shrink", "text", "transcribe", "tidy"}},
+	{"Apps", []string{"setup", "upgrade", "remove"}},
 	{"New or old computer", []string{"move", "wipe"}},
+	{"Handy", []string{"awake", "qr"}},
 	{"SEF", []string{"brand", "config", "update", "uninstall"}},
 }
 

@@ -329,6 +329,44 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	"live": func(t *testing.T, sef sefRunner) {
 		mustContain(t, sef.run(t, "live"), "Processor", "Memory", "Disk ", "Internet", "Busiest apps", "%", "/s")
 	},
+	"search": func(t *testing.T, sef sefRunner) {
+		// The whole computer, with nothing to say where the file is.
+		file := filepath.Join(t.TempDir(), "Zebra Quilt 4821.oddtype")
+		writeFile(t, file, "x")
+		mustContain(t, sef.run(t, "search", "quilt", "zebra"), "Zebra Quilt 4821.oddtype", "1 found.")
+		start := time.Now()
+		mustContain(t, sef.run(t, "search", "*.ODDTYPE"), "Zebra Quilt 4821.oddtype")
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("a second search took %v, so it didn't use the saved list", took)
+		}
+		mustContain(t, sef.run(t, "search", "quilt", "--in", filepath.Dir(file)), file, "1 found.")
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, sef.run(t, "search", "zebra quilt 4821"), "Nothing is called that")
+	},
+	"awake": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "awake", "2s"), "Keeping the computer awake until", "It can sleep again.")
+		// The command it waits for asks the system what is keeping it awake.
+		ask, want := []string{"pmset", "-g", "assertions"}, "caffeinate asserting"
+		switch runtime.GOOS {
+		case "windows":
+			ask, want = []string{"powercfg", "/requests"}, "sef"
+		case "linux":
+			ask, want = []string{"systemd-inhibit", "--list"}, "sef awake"
+		}
+		mustContain(t, sef.run(t, append([]string{"awake", "--"}, ask...)...), want)
+		after, err := exec.Command(ask[0], ask[1:]...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, after)
+		}
+		mustNotContain(t, string(after), want)
+	},
+	"watch": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "watch", "--last"), "Nothing was watched yet")
+		mustContain(t, sef.run(t, "watch", "--for", "12s"), "Watching since", "Watched for 12 seconds.")
+		mustContain(t, sef.run(t, "watch", "--last"), "Watched for 12 seconds.")
+	},
 	"score": func(t *testing.T, sef sefRunner) {
 		mustContain(t, sef.run(t, "score"), "One core", "All cores", "Disk", "Score: ", "M4")
 	},
@@ -695,6 +733,16 @@ Set-ItemProperty $store State 2 -Type DWord`)
 		writeFile(t, checkups, "[]")
 		tidied := filepath.Join(filepath.Dir(scan), "tidy.json")
 		writeFile(t, tidied, "[]")
+		watched := filepath.Join(filepath.Dir(scan), "watch.txt")
+		writeFile(t, watched, "x")
+		cache := filepath.Join(sef.home, ".cache", "sef")
+		switch runtime.GOOS {
+		case "darwin":
+			cache = filepath.Join(sef.home, "Library", "Caches", "sef")
+		case "windows":
+			cache = filepath.Join(sef.home, "sef")
+		}
+		writeFile(t, filepath.Join(cache, "files.list"), "x")
 
 		installed.run(t, "uninstall", "--dry-run")
 		for _, path := range []string{program, sef.configPath()} {
@@ -703,7 +751,7 @@ Set-ItemProperty $store State 2 -Type DWord`)
 			}
 		}
 		mustContain(t, installed.run(t, "uninstall", "--yes"), "sef is uninstalled")
-		for _, path := range []string{program, sef.configPath(), scan, checkups, tidied, filepath.Dir(scan)} {
+		for _, path := range []string{program, sef.configPath(), scan, checkups, tidied, watched, cache, filepath.Dir(scan)} {
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Errorf("%s is still there", path)
 			}

@@ -59,9 +59,17 @@ func init() {
 			if _, err := os.Lstat(tidied); keepSettings || errors.Is(err, fs.ErrNotExist) {
 				tidied = ""
 			}
-			speech, err := speechDir()
-			if err != nil || !isFolder(speech) {
-				speech = ""
+			watched, err := watchPath()
+			if err != nil {
+				return err
+			}
+			if _, err := os.Lstat(watched); keepSettings || errors.Is(err, fs.ErrNotExist) {
+				watched = ""
+			}
+			// The speech model and the list of files for search, which can be made again.
+			cache, err := cacheDir()
+			if err != nil || !isFolder(cache) {
+				cache = ""
 			}
 			pathEntry, err := hasPathEntry(filepath.Dir(program))
 			if err != nil {
@@ -82,8 +90,11 @@ func init() {
 			if tidied != "" {
 				fmt.Fprintln(out, "  Tidy undo ", tidied)
 			}
-			if speech != "" {
-				fmt.Fprintf(out, "  Speech     %s (%s)\n", speech, ui.Size(folderSize(speech)))
+			if watched != "" {
+				fmt.Fprintln(out, "  Watch log ", watched)
+			}
+			if cache != "" {
+				fmt.Fprintf(out, "  Downloads  %s (%s)\n", cache, ui.Size(folderSize(cache)))
 			}
 			if pathEntry {
 				fmt.Fprintln(out, "  PATH entry", filepath.Dir(program))
@@ -104,7 +115,7 @@ func init() {
 					return err
 				}
 			}
-			for _, file := range []string{settings, history, checkups, tidied} {
+			for _, file := range []string{settings, history, checkups, tidied, watched} {
 				if file == "" {
 					continue
 				}
@@ -113,11 +124,10 @@ func init() {
 				}
 				os.Remove(filepath.Dir(file)) // only works when it is empty
 			}
-			if speech != "" {
-				if err := os.RemoveAll(speech); err != nil {
+			if cache != "" {
+				if err := os.RemoveAll(cache); err != nil {
 					return err
 				}
-				os.Remove(filepath.Dir(speech)) // only works when it is empty
 			}
 			os.Remove(program + ".old") // left by sef update on Windows
 			if err := removeProgram(program); err != nil {
@@ -132,7 +142,7 @@ func init() {
 	}
 	uninstall.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would go without removing it")
 	uninstall.Flags().BoolVarP(&yes, "yes", "y", false, "uninstall without asking")
-	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings, saved scan, saved checkups and tidy undo")
+	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings, saved scan, saved checkups, tidy undo and watch log")
 	rootCmd.AddCommand(uninstall)
 }
 

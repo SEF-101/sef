@@ -30,14 +30,18 @@ jobs:
         run: go vet ./...
       - if: matrix.part == '2/2' || matrix.part == '3/3'
         run: go test ./...
-      # These hold over a million files that no ordinary computer has, and sef space would
-      # read them all. The rest of the disk is still scanned for real.
+      # Developer tools that ordinary computers don't have. This machine's disk is very slow
+      # the first time it reads a folder, so sef space would spend minutes on them. The rest
+      # is still scanned for real.
       - if: runner.os == 'Windows'
         shell: powershell
         run: |
+          $dirs = 'C:/Program Files/Microsoft Visual Studio', 'C:/Program Files/dotnet', 'C:/Program Files/Amazon',
+            'C:/Program Files/Microsoft SDKs', 'C:/Program Files/PostgreSQL', 'C:/Program Files (x86)/Android',
+            'C:/Program Files (x86)/Windows Kits', 'C:/Program Files (x86)/Microsoft SDKs'
           New-Item -ItemType Directory C:/aside | Out-Null
-          foreach ($dir in 'C:/Program Files/Microsoft Visual Studio', 'C:/Program Files (x86)/Android', 'C:/Program Files (x86)/Windows Kits') {
-            try { Move-Item $dir C:/aside -ErrorAction Stop; "moved $dir" } catch { "left $dir where it is: $_" }
+          foreach ($dir in $dirs) {
+            try { Move-Item $dir "C:/aside/$([guid]::NewGuid())" -ErrorAction Stop; "moved $dir" } catch { "left $dir where it is: $_" }
           }
           exit 0
       # Runs every sef command for real. Safe here because the machine is thrown away.

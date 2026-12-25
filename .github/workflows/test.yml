@@ -44,6 +44,18 @@ jobs:
           sed "s|https://github.com/SEF-101/sef/releases/latest/download|file://$RUNNER_TEMP/release|" "$GITHUB_WORKSPACE/install.sh" > ../install.sh
           HOME="$RUNNER_TEMP/home" SHELL=/bin/bash sh ../install.sh
           HOME="$RUNNER_TEMP/home" bash -c '. "$HOME/.bashrc" 2>/dev/null || . "$HOME/.bash_profile"; sef --version'
+      - if: matrix.part == '3/3'
+        shell: powershell
+        run: |
+          $release = "$env:RUNNER_TEMP/release"
+          New-Item -ItemType Directory $release | Out-Null
+          go build -o "$release/sef_windows_amd64.exe" .
+          $sum = (Get-FileHash "$release/sef_windows_amd64.exe" -Algorithm SHA256).Hash
+          Set-Content "$release/checksums.txt" "$sum  sef_windows_amd64.exe"
+          $script = (Get-Content install.ps1 -Raw).Replace('https://github.com/SEF-101/sef/releases/latest/download', "file:///$($release.Replace('\', '/'))")
+          Invoke-Expression $script
+          sef --version
+          if ($LASTEXITCODE) { exit 1 }
       # Developer tools that ordinary computers don't have. This machine's disk is very slow
       # the first time it reads a folder, so sef space would spend minutes on them. The rest
       # is still scanned for real.

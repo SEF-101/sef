@@ -17,7 +17,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 
 	"golang.org/x/image/draw"
 )
@@ -26,18 +25,7 @@ import (
 const mostPixels = 200_000_000
 
 func shrinkImage(ctx context.Context, path, dir string, level shrinkLevel) (string, error) {
-	if strings.EqualFold(filepath.Ext(path), ".heic") {
-		if runtime.GOOS != "darwin" {
-			return "", errors.New("HEIC pictures only work on a Mac")
-		}
-		converted := filepath.Join(dir, "converted.jpg")
-		err := exec.CommandContext(ctx, "sips", "-s", "format", "jpeg", "-s", "formatOptions", "95", path, "--out", converted).Run()
-		if err != nil {
-			return "", fmt.Errorf("couldn't read this picture: %w", err)
-		}
-		path = converted
-	}
-	data, err := os.ReadFile(path)
+	data, err := readPicture(ctx, path, dir)
 	if err != nil {
 		return "", err
 	}
@@ -49,26 +37,67 @@ func shrinkImage(ctx context.Context, path, dir string, level shrinkLevel) (stri
 	return made, os.WriteFile(made, small, 0o600)
 }
 
-func shrinkPicture(data []byte, level shrinkLevel) (small []byte, ext string, err error) {
+// readPicture reads a picture, first turning kinds that Go can't open, such as HEIC,
+// into one it can.
+func readPicture(ctx context.Context, path, dir string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
+		return data, nil
+	}
+	path, err = filepath.Abs(path) // so a name starting with - isn't taken for an option
+	if err != nil {
+		return nil, err
+	}
+	var c *exec.Cmd
+	converted := filepath.Join(dir, "converted.jpg")
+	if runtime.GOOS == "darwin" {
+		c = exec.CommandContext(ctx, "sips", "-s", "format", "jpeg", "-s", "formatOptions", "100", path, "--out", converted)
+	} else {
+		ffmpeg, err := findFFmpeg()
+		if err != nil {
+			return nil, errNoFFmpeg
+		}
+		converted = filepath.Join(dir, "converted.png")
+		c = exec.CommandContext(ctx, ffmpeg, "-nostdin", "-v", "error", "-y", "-i", path, "-frames:v", "1", "-pix_fmt", "rgb24", converted)
+	}
+	if c.Run() != nil {
+		return nil, errors.New("this isn't a picture sef can read")
+	}
+	return os.ReadFile(converted)
+}
+
+// openPicture decodes a picture and what a copy of it needs to look the same.
+func openPicture(data []byte) (picture image.Image, about pictureInfo, format string, err error) {
 	size, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, "", errors.New("this isn't a picture sef can read")
+		return nil, about, "", errors.New("this isn't a picture sef can read")
 	}
 	if size.Width*size.Height > mostPixels {
-		return nil, "", errors.New("this picture is too big")
+		return nil, about, "", errors.New("this picture is too big")
 	}
-	picture, _, err := image.Decode(bytes.NewReader(data))
+	picture, _, err = image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, "", fmt.Errorf("couldn't read this picture: %w", err)
+		return nil, about, "", fmt.Errorf("couldn't read this picture: %w", err)
 	}
-	var about pictureInfo
-	if format == "jpeg" {
+	switch format {
+	case "jpeg":
 		about = jpegInfo(data)
-	} else {
+	case "png":
 		about = pngInfo(data)
 	}
 	if size.ColorModel == color.CMYKModel {
 		about.profile = nil // it describes print colors, and the copy is RGB
+	}
+	return picture, about, format, nil
+}
+
+func shrinkPicture(data []byte, level shrinkLevel) (small []byte, ext string, err error) {
+	picture, about, format, err := openPicture(data)
+	if err != nil {
+		return nil, "", err
 	}
 	picture = upright(scaleDown(picture, level.pixels), about.turn)
 

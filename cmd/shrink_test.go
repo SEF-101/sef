@@ -42,6 +42,15 @@ func asJPEG(t *testing.T, p image.Image, quality int) []byte {
 	return b.Bytes()
 }
 
+func asPNG(t *testing.T, p image.Image) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, p); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
 // withTurn adds the note phones use for photos saved sideways, plus a made-up place.
 func withTurn(data []byte, turn uint16) []byte {
 	exif := []byte("Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01")

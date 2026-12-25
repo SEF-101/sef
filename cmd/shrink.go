@@ -35,7 +35,7 @@ type shrinker func(ctx context.Context, path, dir string, level shrinkLevel) (st
 
 func shrinkerFor(path string) (shrinker, error) {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".jpg", ".jpeg", ".png", ".heic":
+	case ".jpg", ".jpeg", ".png", ".heic", ".heif":
 		return shrinkImage, nil
 	case ".pdf":
 		return shrinkPDF, nil
@@ -95,12 +95,9 @@ func expandFiles(args []string) []string {
 }
 
 func shrinkFile(ctx context.Context, out io.Writer, path string, limit int64) error {
-	info, err := os.Stat(path)
+	info, err := statFile(path)
 	if err != nil {
-		return errors.Unwrap(err) // the path is already in the message
-	}
-	if info.IsDir() {
-		return errors.New("this is a folder. Name the files inside it instead")
+		return err
 	}
 	shrink, err := shrinkerFor(path)
 	if err != nil {
@@ -144,7 +141,7 @@ func shrinkFile(ctx context.Context, out io.Writer, path string, limit int64) er
 		fmt.Fprintf(out, "  %s can't get much smaller. No copy was made.\n", ui.Size(before))
 		return nil
 	}
-	saved, err := saveSmall(best, path)
+	saved, err := saveCopy(best, strings.TrimSuffix(path, filepath.Ext(path))+"-small")
 	if err != nil {
 		return err
 	}
@@ -155,14 +152,14 @@ func shrinkFile(ctx context.Context, out io.Writer, path string, limit int64) er
 	return nil
 }
 
-// saveSmall puts a finished copy next to the original without replacing anything.
-func saveSmall(made, original string) (string, error) {
+// saveCopy puts a finished file at base plus its extension, adding a number rather
+// than replacing anything.
+func saveCopy(made, base string) (string, error) {
 	from, err := os.Open(made)
 	if err != nil {
 		return "", err
 	}
 	defer from.Close()
-	base := strings.TrimSuffix(original, filepath.Ext(original)) + "-small"
 	for n := 1; ; n++ {
 		path := base + filepath.Ext(made)
 		if n > 1 {

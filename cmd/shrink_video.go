@@ -12,6 +12,8 @@ import (
 	"strings"
 )
 
+var errNoFFmpeg = errors.New("this needs a free program called ffmpeg. Install it with: sef setup ffmpeg")
+
 // shrinkVideo uses the converter that comes with a Mac, or else ffmpeg.
 func shrinkVideo(ctx context.Context, path, dir string, level shrinkLevel) (string, error) {
 	made := filepath.Join(dir, "small.mp4")
@@ -28,7 +30,7 @@ func shrinkVideo(ctx context.Context, path, dir string, level shrinkLevel) (stri
 	}
 	ffmpeg, err := findFFmpeg()
 	if err != nil {
-		return "", errors.New("this needs a free program called ffmpeg. Install it with: sef setup ffmpeg")
+		return "", errNoFFmpeg
 	}
 	// Limit the short side, so upright phone videos stay as sharp as wide ones.
 	short := strconv.Itoa(level.height)

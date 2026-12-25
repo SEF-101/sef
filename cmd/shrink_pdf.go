@@ -15,6 +15,9 @@ import (
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
+// pdfcpu would otherwise leave a settings folder on the computer.
+func init() { api.DisableConfigDir() }
+
 // shrinkPDF makes the pictures in a PDF smaller. Text, links and forms stay as they are.
 func shrinkPDF(ctx context.Context, path, dir string, level shrinkLevel) (string, error) {
 	data, err := os.ReadFile(path)

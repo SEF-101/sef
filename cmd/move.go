@@ -156,7 +156,8 @@ func moveFolders(ctx context.Context) ([]finding, error) {
 			continue
 		}
 		folder := sumUp(dir, inside)
-		if folder.size > 0 && (i < len(personalFolders()) || folder.size >= smallestMove) {
+		// Windows keeps a tiny settings file in folders that are otherwise empty.
+		if folder.size > 4096 && (i < len(personalFolders()) || folder.size >= smallestMove) {
 			folders = append(folders, folder)
 		}
 	}

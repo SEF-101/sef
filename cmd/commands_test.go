@@ -125,6 +125,18 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		if _, err := os.Stat(second); !os.IsNotExist(err) {
 			t.Error("the picked copy is still there")
 		}
+		// It must be in the Trash, not deleted for good.
+		look := exec.Command("sh", "-c", "ls ~/.Trash")
+		if runtime.GOOS == "windows" {
+			look = exec.Command("powershell", "-NoProfile", "-Command",
+				"(New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.ExtendedProperty('System.ItemNameDisplay'); $_.Path; $_.Name }")
+		}
+		inTrash, err := look.CombinedOutput()
+		t.Logf("in the Trash:\n%s", inTrash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(inTrash), "second")
 	},
 	"startup": func(t *testing.T, sef sefRunner) {
 		var names []string

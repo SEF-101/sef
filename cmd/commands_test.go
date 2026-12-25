@@ -40,7 +40,7 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	"checkup": func(t *testing.T, sef sefRunner) {
 		out := sef.run(t, "checkup")
 		mustContain(t, out, "Computer", "Last restart", "Disk", "Startup", "Security", "Memory", "Busiest apps", "Updates")
-		mustNotContain(t, out, "Couldn't check", "Took too long")
+		mustNotContain(t, out, "Couldn't check", "Took too long", "powershell is working")
 	},
 	"clean": func(t *testing.T, sef sefRunner) {
 		code := t.TempDir()

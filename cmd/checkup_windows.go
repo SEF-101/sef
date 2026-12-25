@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"regexp"
 	"runtime"
 	"strings"
@@ -94,10 +96,12 @@ func checkProcesses(ctx context.Context) ([]finding, error) {
 		CPU    float64
 		Memory int64
 	}
-	err := powershell(ctx, `
-$p = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -notin '_Total', 'Idle' } |
+	// The other checks are busy at the same time, and they aren't what slows it down.
+	err := powershell(ctx, fmt.Sprintf(`
+$p = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process |
+  Where-Object { $_.Name -notin '_Total', 'Idle' -and %[1]d -notin $_.IDProcess, $_.CreatingProcessID } |
   ForEach-Object { @{ Name = $_.Name; CPU = $_.PercentProcessorTime; Memory = $_.WorkingSetPrivate } }
-ConvertTo-Json @($p)`, &list)
+ConvertTo-Json @($p)`, os.Getpid()), &list)
 	if err != nil {
 		return nil, err
 	}

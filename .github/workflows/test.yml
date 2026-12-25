@@ -32,6 +32,18 @@ jobs:
         run: go vet ./...
       - if: matrix.part == '2/2' || matrix.part == '3/3'
         run: go test ./...
+      # The installer, with this version instead of the newest release.
+      - if: matrix.part == '2/2'
+        run: |
+          case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
+          name="sef_$(go env GOOS)_$arch"
+          mkdir "$RUNNER_TEMP/release" "$RUNNER_TEMP/home"
+          go build -o "$RUNNER_TEMP/release/$name" .
+          cd "$RUNNER_TEMP/release"
+          shasum -a 256 "$name" > checksums.txt
+          sed "s|https://github.com/SEF-101/sef/releases/latest/download|file://$RUNNER_TEMP/release|" "$GITHUB_WORKSPACE/install.sh" > ../install.sh
+          HOME="$RUNNER_TEMP/home" SHELL=/bin/bash sh ../install.sh
+          HOME="$RUNNER_TEMP/home" bash -c '. "$HOME/.bashrc" 2>/dev/null || . "$HOME/.bash_profile"; sef --version'
       # Developer tools that ordinary computers don't have. This machine's disk is very slow
       # the first time it reads a folder, so sef space would spend minutes on them. The rest
       # is still scanned for real.

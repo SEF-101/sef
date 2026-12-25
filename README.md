@@ -22,6 +22,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | --- | --- |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
 | `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
+| `sef space` | Shows what is filling the disk, biggest first. `sef space ~/Downloads` looks inside one folder. Deletes nothing. |
 | `sef checkup` | Checks disk, memory, battery, updates, and what is using the most. Changes nothing. |
 | `sef net` | Checks Wi-Fi, router, internet and speed, and says where a problem is. `--quick` skips the speed test. |
 | `sef report` | Saves a checkup as a SEF-branded page to email or print. Try `sef report --client "Pat Lee" --net`. |

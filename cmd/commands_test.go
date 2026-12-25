@@ -94,6 +94,25 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, string(page), "For Pat Lee", "This computer", "Network", "</html>")
 		mustNotContain(t, string(page), "Local address")
 	},
+	"space": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "space"), "free of", "Taking the most space", "total")
+		// Not t.TempDir: on Windows that is in AppData, where files aren't personal.
+		home, err := os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir, err := os.MkdirTemp(home, "sef-space-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(dir)
+		video := filepath.Join(dir, "clips", "video.mov")
+		writeFile(t, video, strings.Repeat("x", 200_000))
+		mustContain(t, sef.run(t, "space", dir), "clips", video, "Biggest files of yours")
+		if _, err := os.Stat(video); err != nil {
+			t.Fatal("space changed a file: ", err)
+		}
+	},
 	"uninstall": func(t *testing.T, sef sefRunner) {
 		t.Setenv("LocalAppData", sef.home)
 		t.Setenv("ZDOTDIR", sef.home)

@@ -2,6 +2,9 @@
 package cmd
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/spf13/cobra"
 )
 
@@ -15,7 +18,18 @@ var rootCmd = &cobra.Command{
 	SilenceUsage: true,
 }
 
-// Execute runs the command the user typed.
+// Execute runs the command the user typed, or shows the menu when there is none.
 func Execute() error {
+	groupCommands(rootCmd)
+	if wantsMenu(os.Args[1:]) {
+		args, err := showMenu(rootCmd)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+		}
+		if err != nil || len(args) == 0 {
+			return err
+		}
+		rootCmd.SetArgs(args)
+	}
 	return rootCmd.Execute()
 }

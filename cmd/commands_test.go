@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -17,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SEF-101/sef/internal/ui"
 )
 
 // commandTests has one real run for every command. TestEveryCommandIsTested
@@ -25,17 +28,7 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	"brand": func(t *testing.T, sef sefRunner) {
 		mustContain(t, sef.run(t, "brand"), "SOFTWARE & ELECTRONICS FIRM", "#5F98E7", "Anton")
 		mustContain(t, sef.run(t, "brand", "blue"), "#5F98E7")
-		read := exec.Command("pbpaste")
-		if runtime.GOOS == "windows" {
-			read = exec.Command("powershell", "-NoProfile", "-Command", "Get-Clipboard")
-		} else if runtime.GOOS == "linux" {
-			read = exec.Command("xclip", "-selection", "clipboard", "-out")
-		}
-		copied, err := read.Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := strings.TrimSpace(string(copied)); got != "#5F98E7" {
+		if got := readClipboard(t); got != "#5F98E7" {
 			t.Errorf("clipboard has %q", got)
 		}
 		logo := filepath.Join(t.TempDir(), "logo.svg")
@@ -325,6 +318,174 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, sef.run(t, "setup", "chrome", app, "--dry-run"), "Dry run")
 		mustContain(t, sef.run(t, "setup", app, "--yes"), "Installed 1 of 1", "sef setup "+app)
 		mustContain(t, sef.run(t, "setup", app, "--yes"), "already installed", "Nothing to install")
+		// Away again, with the system's own installer.
+		mustContain(t, sef.run(t, "remove", app, "--yes"), "✓ Done")
+		mustContain(t, sef.run(t, "setup", app, "--dry-run"), "This installs 1 app")
+		if runtime.GOOS == "linux" {
+			mustContain(t, sef.run(t, "remove", "dropbox", "--yes"), "✓ Done")
+			mustContain(t, sef.run(t, "setup", "dropbox", "--dry-run"), "This installs 1 app")
+		}
+	},
+	"live": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "live"), "Processor", "Memory", "Disk ", "Internet", "Busiest apps", "%", "/s")
+	},
+	"score": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "score"), "One core", "All cores", "Disk", "Score: ", "M4")
+	},
+	"text": func(t *testing.T, sef sefRunner) {
+		if runtime.GOOS == "linux" {
+			sef.run(t, "setup", "ocr", "--yes")
+		}
+		dir := t.TempDir()
+		page, notes := filepath.Join(dir, "page.png"), filepath.Join(dir, "notes.txt")
+		writeFile(t, page, string(writing(t, "Invoice 4821 for Pat Lee", "Total due 1250 dollars")))
+		mustContain(t, sef.run(t, "text", page), "Invoice 4821 for Pat Lee", "Total due 1250 dollars", "Copied.")
+		if got := readClipboard(t); strings.Join(strings.Fields(got), " ") != "Invoice 4821 for Pat Lee Total due 1250 dollars" {
+			t.Errorf("clipboard has %q", got)
+		}
+		// Accents and other alphabets too.
+		if err := ui.Copy("José 日本 1€"); err != nil {
+			t.Error(err)
+		}
+		if got := readClipboard(t); got != "José 日本 1€" {
+			t.Errorf("clipboard has %q", got)
+		}
+		sef.run(t, "text", page, "--out", notes)
+		saved, err := os.ReadFile(notes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(saved), "4821")
+		blank := filepath.Join(dir, "blank.png")
+		writeFile(t, blank, string(writing(t, "")))
+		mustContain(t, sef.run(t, "text", blank), "No text found")
+	},
+	"transcribe": func(t *testing.T, sef sefRunner) {
+		answer, err := http.Get("https://raw.githubusercontent.com/ggml-org/whisper.cpp/b5907/samples/jfk.wav")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer answer.Body.Close()
+		speech, err := io.ReadAll(answer.Body)
+		if err != nil || answer.StatusCode != http.StatusOK {
+			t.Fatal(answer.Status, err)
+		}
+		dir := t.TempDir()
+		recording := filepath.Join(dir, "speech.wav")
+		writeFile(t, recording, string(speech))
+		sef.run(t, "setup", "ffmpeg", "--yes")
+		mustContain(t, sef.run(t, "transcribe", recording), "Nothing was downloaded") // no answer means no
+		mustContain(t, sef.run(t, "transcribe", recording, "--yes"), "Saved")
+		text, err := os.ReadFile(filepath.Join(dir, "speech.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%s", text)
+		mustContain(t, strings.ToLower(strings.Join(strings.Fields(string(text)), " ")), "ask not what your country can do for you")
+
+		// A video needs its sound taken out, and by now everything is here.
+		ffmpeg, err := findFFmpeg()
+		if err != nil {
+			t.Fatal(err)
+		}
+		video := filepath.Join(dir, "clip.mp4")
+		if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=blue:size=320x240:rate=10", "-i", recording,
+			"-shortest", "-c:v", "mpeg4", "-c:a", "aac", video).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		mustNotContain(t, sef.run(t, "transcribe", video, "--subtitles"), "Download")
+		subtitles, err := os.ReadFile(filepath.Join(dir, "clip.srt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(subtitles), "-->", "country")
+	},
+	"tidy": func(t *testing.T, sef sefRunner) {
+		// It only works inside the home folder, which Windows won't let a test pretend about.
+		home := sef.home
+		if runtime.GOOS == "windows" {
+			var err error
+			if home, err = os.UserHomeDir(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir, err := os.MkdirTemp(home, "messy")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(dir)
+		for _, name := range []string{"photo.JPG", "bill.pdf", "setup.exe", "odd.xyz"} {
+			writeFile(t, filepath.Join(dir, name), name)
+		}
+		mustContain(t, sef.run(t, "tidy", dir, "--dry-run"), "photo.JPG", "1 other file will stay", "nothing was moved")
+		mustContain(t, sef.run(t, "tidy", dir, "--yes"), "Moved 3 files")
+		for _, name := range []string{"Pictures/photo.JPG", "Documents/bill.pdf", "Installers/setup.exe", "odd.xyz"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+				t.Error(err)
+			}
+		}
+		mustContain(t, sef.run(t, "tidy", "--undo", "--yes"), "Put back 3 files")
+		if left, _ := os.ReadDir(dir); len(left) != 4 {
+			t.Errorf("left %v", left)
+		}
+	},
+	"qr": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "qr", "example.com"), "Opens https://example.com", "█")
+		file := filepath.Join(t.TempDir(), "wifi.png")
+		out := sef.runWith(t, "secret123\n", "qr", "--wifi", "Pat's House", "--out", file)
+		mustContain(t, out, "Joins the Wi-Fi network Pat's House", "Saved")
+		mustNotContain(t, out, "secret123")
+		if data, err := os.ReadFile(file); err != nil || !strings.HasPrefix(string(data), "\x89PNG") {
+			t.Errorf("the picture is wrong: %v", err)
+		}
+	},
+	"remove": func(t *testing.T, sef sefRunner) {
+		switch runtime.GOOS {
+		case "darwin":
+			app := filepath.Join(sef.home, "Applications/Sef Pretend.app")
+			writeFile(t, filepath.Join(app, "Contents/Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.sef.pretend</string></dict></plist>`)
+			settings := filepath.Join(sef.home, "Library/Preferences/com.sef.pretend.plist")
+			writeFile(t, settings, "x")
+			mustContain(t, sef.run(t, "remove", "sef pretend", "--dry-run"), settings[len(sef.home):], "nothing was removed")
+			mustContain(t, sef.runWith(t, "y\nn\n", "remove", "sef pretend"), "✓ Done", "Left them in place")
+			if _, err := os.Stat(app); !os.IsNotExist(err) {
+				t.Error("the app is still there")
+			}
+			if _, err := os.Stat(settings); err != nil {
+				t.Error("the settings went without a yes: ", err)
+			}
+			writeFile(t, filepath.Join(app, "Contents/Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.sef.pretend</string></dict></plist>`)
+			mustContain(t, sef.run(t, "remove", "sef pretend", "--yes", "--data"), "Moved 1 of 1")
+			if _, err := os.Stat(settings); !os.IsNotExist(err) {
+				t.Error("the settings are still there")
+			}
+		case "windows":
+			sef.run(t, "setup", "everything", "--yes")
+			settings := filepath.Join(sef.home, "Everything") // AppData, for this test
+			writeFile(t, filepath.Join(settings, "Everything.ini"), "x")
+			mustContain(t, sef.run(t, "remove", "everything", "--dry-run"), settings)
+			mustContain(t, sef.run(t, "remove", "everything", "--yes", "--data"), "✓ Done")
+			if _, err := os.Stat(settings); !os.IsNotExist(err) {
+				t.Error("the settings are still there")
+			}
+		case "linux":
+			sef.run(t, "setup", "ocr", "--yes")
+			mustContain(t, sef.run(t, "remove", "ocr", "--yes"), "✓ Done")
+			if _, err := exec.LookPath("tesseract"); err == nil {
+				t.Error("it's still there")
+			}
+			// Half the system needs this one.
+			out, err := exec.Command(sef.binary, "remove", "python", "--yes").CombinedOutput()
+			t.Logf("%s", out)
+			if err == nil {
+				t.Error("removed Python")
+			}
+			if !strings.Contains(string(out), "apt won't remove it") {
+				mustContain(t, string(out), "would also remove")
+			}
+		}
 	},
 	"shrink": func(t *testing.T, sef sefRunner) {
 		dir := t.TempDir()
@@ -532,6 +693,8 @@ Set-ItemProperty $store State 2 -Type DWord`)
 		writeFile(t, scan, "{}")
 		checkups := filepath.Join(filepath.Dir(scan), "checkups.json")
 		writeFile(t, checkups, "[]")
+		tidied := filepath.Join(filepath.Dir(scan), "tidy.json")
+		writeFile(t, tidied, "[]")
 
 		installed.run(t, "uninstall", "--dry-run")
 		for _, path := range []string{program, sef.configPath()} {
@@ -540,7 +703,7 @@ Set-ItemProperty $store State 2 -Type DWord`)
 			}
 		}
 		mustContain(t, installed.run(t, "uninstall", "--yes"), "sef is uninstalled")
-		for _, path := range []string{program, sef.configPath(), scan, checkups, filepath.Dir(scan)} {
+		for _, path := range []string{program, sef.configPath(), scan, checkups, tidied, filepath.Dir(scan)} {
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Errorf("%s is still there", path)
 			}
@@ -751,6 +914,22 @@ func asRoot(t *testing.T, script string) {
 	if out, err := exec.Command("sudo", "sh", "-c", script).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
+}
+
+func readClipboard(t *testing.T) string {
+	t.Helper()
+	read := exec.Command("pbpaste")
+	read.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+	if runtime.GOOS == "windows" {
+		read = exec.Command("powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard")
+	} else if runtime.GOOS == "linux" {
+		read = exec.Command("xclip", "-selection", "clipboard", "-out")
+	}
+	copied, err := read.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(copied))
 }
 
 func buildSef(t *testing.T, version string) string {

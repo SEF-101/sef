@@ -22,17 +22,19 @@ var commandGroups = []struct {
 	title    string
 	commands []string
 }{
-	{"Check", []string{"checkup", "net", "specs", "history"}},
+	{"Check", []string{"checkup", "live", "net", "specs", "score", "history"}},
 	{"Fix and clean", []string{"tuneup", "secure", "repair", "clean", "space", "startup"}},
-	{"Apps and files", []string{"setup", "upgrade", "convert", "shrink"}},
+	{"Apps and files", []string{"setup", "upgrade", "remove", "convert", "shrink", "text", "transcribe", "tidy", "qr"}},
 	{"New or old computer", []string{"move", "wipe"}},
 	{"SEF", []string{"brand", "config", "update", "uninstall"}},
 }
 
 // menuQuestions are for commands that can't do anything without being told more.
 var menuQuestions = map[string]string{
-	"convert": "Which files? Drag them into this window, then press Enter: ",
-	"shrink":  "Which files? Drag them into this window, then press Enter: ",
+	"convert":    "Which files? Drag them into this window, then press Enter: ",
+	"shrink":     "Which files? Drag them into this window, then press Enter: ",
+	"transcribe": "Which recordings? Drag them into this window, then press Enter: ",
+	"qr":         "What should it open? Paste a link or type some text, then press Enter: ",
 }
 
 // groupCommands puts the commands in their groups, in order.
@@ -109,6 +111,9 @@ func askFiles(in io.Reader, out io.Writer, question string, windows bool) ([]str
 		return nil, errors.New("no files were given")
 	}
 	files := splitPaths(answer, windows)
+	if !strings.HasPrefix(question, "Which") { // it's text, not files
+		files = strings.Fields(answer)
+	}
 	if len(files) == 0 {
 		return nil, errors.New("no files were given")
 	}

@@ -46,7 +46,7 @@ func TestMenuKeys(t *testing.T) {
 		}
 		return m
 	}
-	m := press(newMenu(rootCmd), "up", "down", "down", "enter")
+	m := press(newMenu(rootCmd), "up", "down", "down", "down", "enter")
 	if !m.done || m.shown()[m.at].Name() != "specs" {
 		t.Errorf("landed on %s", m.shown()[m.at].Name())
 	}

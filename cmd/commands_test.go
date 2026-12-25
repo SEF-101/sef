@@ -2,11 +2,14 @@ package cmd
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -93,6 +96,48 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		}
 		mustContain(t, string(page), "For Pat Lee", "This computer", "Network", "</html>")
 		mustNotContain(t, string(page), "Local address")
+	},
+	"setup": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "setup", "--list"), "chrome", "Browsers")
+		mustContain(t, sef.run(t, "setup", "chrome", "ffmpeg", "--dry-run"), "Dry run")
+		checkPackageNames(t)
+
+		// One app and one tool, for real. The machine may already have the tool.
+		app := "keka"
+		if runtime.GOOS == "windows" {
+			app = "putty"
+		}
+		mustContain(t, sef.run(t, "setup", app, "--yes"), "Installed 1 of 1", "sef setup "+app)
+		mustContain(t, sef.run(t, "setup", app, "--yes"), "already installed", "Nothing to install")
+	},
+	"shrink": func(t *testing.T, sef sefRunner) {
+		dir := t.TempDir()
+		jpg := filepath.Join(dir, "photo.jpg")
+		writeFile(t, jpg, string(asJPEG(t, photo(3000, 2000), 98)))
+		sef.run(t, "shrink", filepath.Join(dir, "*.jpg"))
+		if _, err := os.Stat(filepath.Join(dir, "photo-small.jpg")); err != nil {
+			t.Error(err)
+		}
+
+		sef.run(t, "setup", "ffmpeg", "--yes")
+		ffmpeg, err := findFFmpeg()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// An upright video, like a phone makes.
+		video := filepath.Join(dir, "clip.mov")
+		if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=2160x3840:rate=30:duration=2",
+			"-c:v", "libx264", "-preset", "ultrafast", "-b:v", "40M", "-pix_fmt", "yuv420p", video).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		mustContain(t, sef.run(t, "shrink", video, "--under", "2MB"), "clip-small.mp4")
+		info, err := os.Stat(filepath.Join(dir, "clip-small.mp4"))
+		if err != nil || info.Size() > 2_000_000 {
+			t.Errorf("video: %v", err)
+		}
+		about, _ := exec.Command(ffmpeg, "-hide_banner", "-i", filepath.Join(dir, "clip-small.mp4")).CombinedOutput()
+		t.Logf("%s", about)
+		mustContain(t, string(about), "h264")
 	},
 	"space": func(t *testing.T, sef sefRunner) {
 		mustContain(t, sef.run(t, "space"), "free of", "Taking the most space", "total", "what grew since today")
@@ -289,6 +334,45 @@ Set-ItemProperty $store State 2 -Type DWord`)
 		mustContain(t, old.run(t, "update"), "Updated 0.0.1")
 		mustNotContain(t, old.run(t, "--version"), "0.0.1")
 	},
+}
+
+// checkPackageNames makes sure Homebrew or winget knows every app on the checklist,
+// since they rename and drop some.
+func checkPackageNames(t *testing.T) {
+	t.Helper()
+	slots := make(chan struct{}, 6)
+	var wait sync.WaitGroup
+	for _, app := range availableApps() {
+		wait.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			if runtime.GOOS == "windows" {
+				out, err := exec.Command("winget", "show", "--id", app.winget, "--exact", "--source", "winget",
+					"--accept-source-agreements", "--disable-interactivity").CombinedOutput()
+				if err != nil {
+					t.Errorf("winget doesn't have %s: %v\n%s", app.winget, err, lastLines(string(out), 2))
+				}
+				return
+			}
+			kind := "cask"
+			if app.command != "" {
+				kind = "formula"
+			}
+			answer, err := http.Get("https://formulae.brew.sh/api/" + kind + "/" + url.PathEscape(app.brew) + ".json")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer answer.Body.Close()
+			var about struct{ Deprecated, Disabled bool }
+			if err := json.NewDecoder(answer.Body).Decode(&about); answer.StatusCode != http.StatusOK || err != nil || about.Disabled {
+				t.Errorf("Homebrew doesn't have %s: %s, %v", app.brew, answer.Status, err)
+			} else if about.Deprecated {
+				t.Logf("Homebrew will drop %s soon", app.brew)
+			}
+		})
+	}
+	wait.Wait()
 }
 
 func TestEveryCommandIsTested(t *testing.T) {

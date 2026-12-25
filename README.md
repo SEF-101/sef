@@ -21,6 +21,8 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | Command | What it does |
 | --- | --- |
 | `sef tuneup` | Checks the computer, offers to clear caches, old files and startup items, then saves a before and after report. Asks before every change. Try `sef tuneup --client "Pat Lee"`. |
+| `sef setup` | Shows a checklist of over 100 popular apps and installs everything you tick. `sef setup chrome zoom` skips the checklist, and `--list` shows the names. Uses Homebrew on Mac and winget on Windows. |
+| `sef shrink` | Saves smaller copies of pictures, videos and PDFs, small enough to send. `sef shrink trip.mov --under 25MB` keeps going until it fits. Videos on Windows need `sef setup ffmpeg` first. |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
 | `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
 | `sef space` | Shows what is filling the disk, biggest first, and what grew since an earlier scan. `sef space ~/Downloads` looks inside one folder. `--old` lists big files not changed in a year, `--duplicates` lists identical ones, and `--trash` lets you pick files to move to the Trash. Files inside apps and code projects are never offered by `--old` or `--duplicates`. |
@@ -33,7 +35,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef update` | Updates sef to the newest release. |
 | `sef uninstall` | Removes sef, its settings and its saved scan, after asking. `--keep-settings` leaves the settings. |
 
-`repair`, `clean`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
+`repair`, `clean`, `setup`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
 
 `net` measures speed with Apple's speed test service. Reports leave out IP addresses and file names.
 
@@ -59,7 +61,7 @@ go run . repair
 go test ./...
 ```
 
-Each command is one file in `cmd/`. To add one, copy `cmd/config.go`, rename it, and change what it does. Then add a run of it to `commandTests` in `cmd/commands_test.go`; the tests fail until you do. Fixes for `sef repair` are listed per system in `cmd/repair_darwin.go` and `cmd/repair_windows.go`.
+Each command is one file in `cmd/`. To add one, copy `cmd/config.go`, rename it, and change what it does. Then add a run of it to `commandTests` in `cmd/commands_test.go`; the tests fail until you do. Apps for `sef setup` are listed in `cmd/setup_apps.go`. Fixes for `sef repair` are listed per system in `cmd/repair_darwin.go` and `cmd/repair_windows.go`.
 
 Every push runs all the commands for real on GitHub's Mac and Windows machines, and a release only goes out if they pass.
 

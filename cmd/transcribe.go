@@ -114,8 +114,8 @@ func init() {
 
 // speechDir holds the downloads. sef uninstall removes it.
 func speechDir() (string, error) {
-	dir, err := os.UserCacheDir()
-	return filepath.Join(dir, "sef", "speech"), err
+	dir, err := cacheDir()
+	return filepath.Join(dir, "speech"), err
 }
 
 // readySpeech finds what's needed, and offers to download what isn't here yet. No program

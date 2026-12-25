@@ -69,14 +69,23 @@ func onOff(on bool) string {
 	return "off"
 }
 
-func printStartup(out io.Writer, items []startupItem) {
+func byName(items []startupItem) {
 	slices.SortStableFunc(items, func(a, b startupItem) int {
 		return strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
 	})
+}
+
+func nameWidth(items []startupItem) int {
 	width := 0
 	for _, item := range items {
 		width = max(width, len([]rune(item.name)))
 	}
+	return width
+}
+
+func printStartup(out io.Writer, items []startupItem) {
+	byName(items)
+	width := nameWidth(items)
 	for _, on := range []bool{true, false} {
 		title := "Opens at startup"
 		if !on {
@@ -127,18 +136,8 @@ func switchStartup(ctx context.Context, out io.Writer, name string, on bool) err
 		fmt.Fprintf(out, "%s is already %s.\n", item.name, onOff(on))
 		return nil
 	}
-	if err := item.set(ctx, on); err != nil {
+	if items, err = flipStartup(ctx, item, on); err != nil {
 		return err
-	}
-
-	// Check that it worked instead of trusting the system's answer.
-	items, err = startupItems(ctx)
-	if err != nil {
-		return err
-	}
-	now := slices.ContainsFunc(items, func(i startupItem) bool { return i.id == item.id && i.on })
-	if now != on {
-		return fmt.Errorf("%s didn't turn %s. Try it in %s", item.name, onOff(on), startupSettings)
 	}
 	if on {
 		fmt.Fprintf(out, "%s will open at startup.\n", item.name)
@@ -150,6 +149,23 @@ func switchStartup(ctx context.Context, out io.Writer, name string, on bool) err
 	}
 	fmt.Fprintf(out, "%s won't open at startup anymore.\nTo undo: sef startup on %s\n", item.name, quoted(again))
 	return nil
+}
+
+// flipStartup turns an item on or off and returns the new list. It checks that it
+// worked instead of trusting the system's answer.
+func flipStartup(ctx context.Context, item startupItem, on bool) ([]startupItem, error) {
+	if err := item.set(ctx, on); err != nil {
+		return nil, err
+	}
+	items, err := startupItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := slices.ContainsFunc(items, func(i startupItem) bool { return i.id == item.id && i.on })
+	if now != on {
+		return nil, fmt.Errorf("%s didn't turn %s. Try it in %s", item.name, onOff(on), startupSettings)
+	}
+	return items, nil
 }
 
 var errNoStartupItem = errors.New("nothing at startup has that name")

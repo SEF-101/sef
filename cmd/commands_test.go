@@ -36,7 +36,7 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	},
 	"checkup": func(t *testing.T, sef sefRunner) {
 		out := sef.run(t, "checkup")
-		mustContain(t, out, "Computer", "Last restart", "Disk", "Memory", "Busiest apps", "Updates")
+		mustContain(t, out, "Computer", "Last restart", "Disk", "Startup", "Memory", "Busiest apps", "Updates")
 		mustNotContain(t, out, "Couldn't check")
 	},
 	"clean": func(t *testing.T, sef sefRunner) {
@@ -95,7 +95,7 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustNotContain(t, string(page), "Local address")
 	},
 	"space": func(t *testing.T, sef sefRunner) {
-		mustContain(t, sef.run(t, "space"), "free of", "Taking the most space", "total")
+		mustContain(t, sef.run(t, "space"), "free of", "Taking the most space", "total", "what grew since today")
 		// Not t.TempDir: on Windows that is in AppData, where files aren't personal.
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -111,6 +111,19 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, sef.run(t, "space", dir), "clips", video, "Biggest files of yours")
 		if _, err := os.Stat(video); err != nil {
 			t.Fatal("space changed a file: ", err)
+		}
+
+		same := strings.Repeat("x", 1_200_000)
+		first, second := filepath.Join(dir, "first.mov"), filepath.Join(dir, "second.mov")
+		writeFile(t, first, same)
+		writeFile(t, second, same)
+		mustContain(t, sef.run(t, "space", dir, "--old"), "No big files")
+		mustContain(t, sef.runWith(t, "2\ny\n", "space", dir, "--duplicates", "--trash"), "2 copies", "Moved 1 file")
+		if _, err := os.Stat(first); err != nil {
+			t.Error("the copy to keep is gone: ", err)
+		}
+		if _, err := os.Stat(second); !os.IsNotExist(err) {
+			t.Error("the picked copy is still there")
 		}
 	},
 	"startup": func(t *testing.T, sef sefRunner) {
@@ -157,6 +170,52 @@ Set-ItemProperty $store State 2 -Type DWord`)
 			mustContain(t, sef.run(t, "startup", "on", name), "will open at startup")
 		}
 	},
+	"tuneup": func(t *testing.T, sef sefRunner) {
+		t.Setenv("USERPROFILE", sef.home)
+		t.Setenv("LocalAppData", sef.home)
+		cache := filepath.Join(sef.home, ".npm", "_cacache", "x")
+		if runtime.GOOS == "windows" {
+			cache = filepath.Join(sef.home, "npm-cache", "_cacache", "x")
+		}
+		writeFile(t, cache, strings.Repeat("x", 500_000))
+		old := filepath.Join(sef.home, "Movies", "private name.mov")
+		writeFile(t, old, strings.Repeat("x", 2_000_000))
+		when := time.Now().AddDate(-3, 0, 0)
+		if err := os.Chtimes(old, when, when); err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS == "windows" {
+			c := exec.Command("powershell", "-NoProfile", "-Command", "(Get-Item $env:SEF_OLD).CreationTime = '2020-01-01'")
+			c.Env = append(os.Environ(), "SEF_OLD="+old)
+			if out, err := c.CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+		}
+		page := filepath.Join(t.TempDir(), "tuneup.html")
+
+		mustContain(t, sef.run(t, "tuneup", "--dry-run"), "private name.mov", "nothing was changed")
+		// With no answers, nothing may change.
+		sef.runWith(t, "", "tuneup", "--no-open", "--out", filepath.Join(t.TempDir(), "none.html"))
+		for _, path := range []string{cache, old} {
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal("changed without a yes: ", err)
+			}
+		}
+
+		// Clear caches, move file 1, confirm, turn nothing off.
+		sef.runWith(t, "y\n1\ny\n\n", "tuneup", "--client", "Pat Lee", "--no-open", "--out", page)
+		for _, path := range []string{cache, old} {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("%s is still there", path)
+			}
+		}
+		html, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustContain(t, string(html), "Computer tune-up", "For Pat Lee", "Cleared", "Moved 1 old file")
+		mustNotContain(t, string(html), "private name", "Nothing was changed")
+	},
 	"uninstall": func(t *testing.T, sef sefRunner) {
 		t.Setenv("LocalAppData", sef.home)
 		t.Setenv("ZDOTDIR", sef.home)
@@ -187,6 +246,8 @@ Set-ItemProperty $store State 2 -Type DWord`)
 		}
 		installed := sefRunner{program, sef.home}
 		installed.run(t, "config")
+		scan := filepath.Join(filepath.Dir(sef.configPath()), "space.json")
+		writeFile(t, scan, "{}")
 
 		installed.run(t, "uninstall", "--dry-run")
 		for _, path := range []string{program, sef.configPath()} {
@@ -195,7 +256,7 @@ Set-ItemProperty $store State 2 -Type DWord`)
 			}
 		}
 		mustContain(t, installed.run(t, "uninstall", "--yes"), "sef is uninstalled")
-		for _, path := range []string{program, sef.configPath()} {
+		for _, path := range []string{program, sef.configPath(), scan, filepath.Dir(scan)} {
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
 				t.Errorf("%s is still there", path)
 			}
@@ -253,6 +314,12 @@ func (s sefRunner) configPath() string {
 
 func (s sefRunner) run(t *testing.T, args ...string) string {
 	t.Helper()
+	return s.runWith(t, "", args...)
+}
+
+// runWith also types answers to the questions sef asks.
+func (s sefRunner) runWith(t *testing.T, answers string, args ...string) string {
+	t.Helper()
 	// A file rather than a pipe: a restarted Explorer would hold a pipe open forever.
 	// Explorer keeps the file open too, so failing to delete it is fine.
 	log, err := os.CreateTemp("", "sef-output-*.txt")
@@ -263,6 +330,7 @@ func (s sefRunner) run(t *testing.T, args ...string) string {
 	defer log.Close()
 	c := exec.Command(s.binary, args...)
 	c.Stdout, c.Stderr = log, log
+	c.Stdin = strings.NewReader(answers)
 	c.Env = append(os.Environ(), "HOME="+s.home, "AppData="+s.home)
 	runErr := c.Run()
 	out, err := os.ReadFile(log.Name())

@@ -22,3 +22,5 @@ func lastChanged(info fs.FileInfo) time.Time { return info.ModTime() }
 func moveToTrash(context.Context, string) error {
 	return errors.New("this only works on Mac and Windows")
 }
+
+func personalFolders() []string { return nil }

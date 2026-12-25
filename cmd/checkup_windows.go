@@ -11,6 +11,8 @@ import (
 var checkupChecks = []check{
 	{"Computer", checkSystem},
 	{"Disk", checkDisk},
+	{"Personal files", checkPersonal},
+	{"Startup", checkStartup},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},
 	{"Updates", checkUpdates},

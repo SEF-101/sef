@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -20,8 +22,10 @@ func init() {
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "checkup",
 		Short: "Check this computer's health and what is slowing it down",
-		Long: "Check disk space, memory, battery, updates, and which apps are using the most.\n" +
-			"It only looks: nothing on the computer is changed.",
+		Long: "Check disk space, memory, battery, updates, what opens at startup, and which apps\n" +
+			"are using the most. It only looks: nothing on the computer is changed.\n\n" +
+			"On a Mac, your terminal may ask for permission to look in your folders and to\n" +
+			"control System Events, which keeps the list of login items.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(checkupChecks) == 0 {
@@ -48,6 +52,84 @@ func judgeDisk(free, total int64) finding {
 	}
 	if f.Status != good {
 		f.Run = "sef space"
+	}
+	return f
+}
+
+// addUpTimeout is how long a checkup spends adding up personal files.
+const addUpTimeout = 45 * time.Second
+
+// checkPersonal adds up the standard folders only. Their names give nothing away in
+// a report, and skipping the rest keeps this quick.
+func checkPersonal(ctx context.Context) ([]finding, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, addUpTimeout)
+	defer cancel()
+	f := finding{Name: "Personal files", Status: info}
+	done := make(chan []spaceItem, 1)
+	go func() {
+		s := newScanner(ctx, home)
+		var folders []spaceItem
+		for _, dir := range personalFolders() {
+			if inside, err := s.look(dir, false); err == nil {
+				folders = append(folders, sumUp(dir, inside))
+			}
+		}
+		done <- folders
+	}()
+	// Reading a folder can hang while a permission question is open, so don't rely
+	// on the scan to stop by itself.
+	select {
+	case <-ctx.Done():
+	case folders := <-done:
+		if ctx.Err() == nil {
+			f.Value = biggestFolders(folders)
+			if f.Value == "" {
+				return nil, nil
+			}
+			return []finding{f}, nil
+		}
+	}
+	f.Value, f.Status, f.Run = "Too many to add up quickly", unknown, "sef space"
+	return []finding{f}, nil
+}
+
+func biggestFolders(folders []spaceItem) string {
+	bySize(folders)
+	var parts []string
+	for _, folder := range folders[:min(3, len(folders))] {
+		if folder.size > 0 {
+			parts = append(parts, filepath.Base(folder.path)+" "+ui.Size(folder.size))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func checkStartup(ctx context.Context) ([]finding, error) {
+	items, err := startupItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	on := 0
+	for _, item := range items {
+		if item.on {
+			on++
+		}
+	}
+	return []finding{judgeStartup(on)}, nil
+}
+
+func judgeStartup(on int) finding {
+	if on == 0 {
+		return finding{Name: "Startup", Value: "Nothing extra opens at startup"}
+	}
+	f := finding{Name: "Startup", Value: count(on, "item") + " set to open at startup"}
+	if on >= 10 {
+		f.Status, f.Run = warn, "sef startup"
+		f.Advice = "Turn off the ones you don't need, so the computer starts faster."
 	}
 	return f
 }

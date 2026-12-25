@@ -23,6 +23,10 @@ import (
 // spaceRows is how many folders and files to list.
 const spaceRows = 10
 
+// rootLevels is how many levels of items a scan keeps: those in the folder, and
+// those one step further in.
+const rootLevels = 2
+
 // scanSlots is how many folders to read at once. Most of the time goes to waiting
 // for the disk, so it is well above the number of processor cores.
 const scanSlots = 64
@@ -197,7 +201,7 @@ func (s *scanner) look(root string, personal bool) ([]spaceItem, error) {
 	if _, err := os.ReadDir(root); err != nil {
 		return nil, err
 	}
-	return s.folder(root, info, personal, 2).inside, nil
+	return s.folder(root, info, personal, rootLevels).inside, nil
 }
 
 // folder adds up one folder, keeping the items inside it for the given number of levels.
@@ -210,6 +214,10 @@ func (s *scanner) folder(path string, root fs.FileInfo, personal bool, levels in
 		s.mu.Lock()
 		s.unreadable++
 		s.mu.Unlock()
+	}
+	// Inside root, code projects are left alone too: their files depend on each other.
+	if s.filesOnly && levels < rootLevels && slices.ContainsFunc(entries, isProjectMark) {
+		return spaceItem{}
 	}
 	inside := make([]spaceItem, len(entries))
 	var wait sync.WaitGroup
@@ -271,6 +279,10 @@ func (s *scanner) noteFile(file spaceItem) {
 	s.biggest = append(s.biggest, file)
 	bySize(s.biggest)
 	s.biggest = s.biggest[:min(spaceRows, len(s.biggest))]
+}
+
+func isProjectMark(entry fs.DirEntry) bool {
+	return entry.Name() == ".git" || filepath.Ext(entry.Name()) == ".xcodeproj"
 }
 
 // isSystemFile spots hidden files and the ones Windows keeps an account's settings in.

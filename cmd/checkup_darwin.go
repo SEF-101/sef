@@ -17,6 +17,8 @@ var checkupChecks = []check{
 	{"Computer", checkComputer},
 	{"Last restart", checkUptime},
 	{"Disk", checkDisk},
+	{"Personal files", checkPersonal},
+	{"Startup", checkStartup},
 	{"Memory", checkMemory},
 	{"Battery", checkBattery},
 	{"Running apps", checkProcesses},

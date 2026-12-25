@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -36,60 +37,63 @@ func init() {
 			if err != nil {
 				return err
 			}
-			out := cmd.OutOrStdout()
-
-			found, err := findCaches()
-			if err != nil {
-				return err
-			}
-			cutoff := time.Now().AddDate(0, 0, -cfg.StaleDays)
-			for _, dir := range cfg.ProjectDirs {
-				stale, err := findStaleModules(dir, cutoff)
-				if err != nil {
-					fmt.Fprintf(cmd.ErrOrStderr(), "Skipping %s: %v\n", dir, err)
-				}
-				found = append(found, stale...)
-			}
 			if len(cfg.ProjectDirs) == 0 {
-				fmt.Fprint(out, "No project folders set, so node_modules were not checked. Add them with: sef config\n\n")
+				fmt.Fprint(cmd.OutOrStdout(), "No project folders set, so node_modules won't be checked. Add them with: sef config\n\n")
 			}
-			if len(found) == 0 {
-				fmt.Fprintln(out, "Nothing to clean.")
-				return nil
-			}
-
-			var total int64
-			for _, j := range found {
-				fmt.Fprintf(out, "%10s  %-20s %s\n", ui.Size(j.size), j.label, j.path)
-				total += j.size
-			}
-			fmt.Fprintf(out, "%10s  total\n\n", ui.Size(total))
-
-			if dryRun {
-				fmt.Fprintln(out, "Dry run: nothing was deleted.")
-				return nil
-			}
-			if !yes && !ui.Confirm(cmd.InOrStdin(), out, "Permanently delete these?") {
-				fmt.Fprintln(out, "Nothing was deleted.")
-				return nil
-			}
-
-			var freed int64
-			var errs []error
-			for _, j := range found {
-				if err := os.RemoveAll(j.path); err != nil {
-					errs = append(errs, err)
-					continue
-				}
-				freed += j.size
-			}
-			fmt.Fprintf(out, "Freed %s.\n", ui.Size(freed))
-			return errors.Join(errs...)
+			_, err = runClean(cmd.InOrStdin(), cmd.OutOrStdout(), cfg, dryRun, yes)
+			return err
 		},
 	}
 	clean.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would go without deleting it")
 	clean.Flags().BoolVarP(&yes, "yes", "y", false, "delete without asking")
 	rootCmd.AddCommand(clean)
+}
+
+// runClean shows what can be cleared, asks, and returns how much space it freed.
+func runClean(in io.Reader, out io.Writer, cfg config.Config, dryRun, yes bool) (freed int64, err error) {
+	found, err := findCaches()
+	if err != nil {
+		return 0, err
+	}
+	cutoff := time.Now().AddDate(0, 0, -cfg.StaleDays)
+	for _, dir := range cfg.ProjectDirs {
+		stale, err := findStaleModules(dir, cutoff)
+		if err != nil {
+			fmt.Fprintf(out, "Skipping %s: %v\n", dir, err)
+		}
+		found = append(found, stale...)
+	}
+	if len(found) == 0 {
+		fmt.Fprintln(out, "Nothing to clean.")
+		return 0, nil
+	}
+
+	var total int64
+	for _, j := range found {
+		fmt.Fprintf(out, "%10s  %-20s %s\n", ui.Size(j.size), j.label, j.path)
+		total += j.size
+	}
+	fmt.Fprintf(out, "%10s  total\n\n", ui.Size(total))
+
+	if dryRun {
+		fmt.Fprintln(out, "Dry run: nothing was deleted.")
+		return 0, nil
+	}
+	if !yes && !ui.Confirm(in, out, "Permanently delete these?") {
+		fmt.Fprintln(out, "Nothing was deleted.")
+		return 0, nil
+	}
+
+	var errs []error
+	for _, j := range found {
+		if err := os.RemoveAll(j.path); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		freed += j.size
+	}
+	fmt.Fprintf(out, "Freed %s.\n", ui.Size(freed))
+	return freed, errors.Join(errs...)
 }
 
 // findCaches returns the known cache folders that exist and are not empty.

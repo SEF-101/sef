@@ -30,6 +30,21 @@ func systemFolders() []string {
 	return dirs
 }
 
+// personalFolders are the standard folders for a person's own files, which OneDrive
+// may have moved.
+func personalFolders() []string {
+	var dirs []string
+	for _, id := range []*windows.KNOWNFOLDERID{
+		windows.FOLDERID_Desktop, windows.FOLDERID_Documents, windows.FOLDERID_Downloads,
+		windows.FOLDERID_Videos, windows.FOLDERID_Music, windows.FOLDERID_Pictures,
+	} {
+		if dir, err := windows.KnownFolderPath(id, 0); err == nil {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
 // sizeOnDisk is the space a file really takes, which is none when it is only in OneDrive.
 func sizeOnDisk(path string, info fs.FileInfo) (int64, any) {
 	data, ok := info.Sys().(*syscall.Win32FileAttributeData)

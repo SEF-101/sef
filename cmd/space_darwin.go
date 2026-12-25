@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -16,6 +18,19 @@ const trashName = "Trash"
 const dataless = 0x40000000
 
 func systemFolders() []string { return []string{"/Applications", "/Library", "/opt"} }
+
+// personalFolders are the standard folders for a person's own files.
+func personalFolders() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, name := range []string{"Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures"} {
+		dirs = append(dirs, filepath.Join(home, name))
+	}
+	return dirs
+}
 
 // sizeOnDisk is the space a file really takes. Files with several names also get
 // an identity, so they can be counted once.

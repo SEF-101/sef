@@ -52,6 +52,17 @@ func init() {
 			if _, err := os.Lstat(checkups); keepSettings || errors.Is(err, fs.ErrNotExist) {
 				checkups = ""
 			}
+			tidied, err := tidyPath()
+			if err != nil {
+				return err
+			}
+			if _, err := os.Lstat(tidied); keepSettings || errors.Is(err, fs.ErrNotExist) {
+				tidied = ""
+			}
+			speech, err := speechDir()
+			if err != nil || !isFolder(speech) {
+				speech = ""
+			}
 			pathEntry, err := hasPathEntry(filepath.Dir(program))
 			if err != nil {
 				return err
@@ -67,6 +78,12 @@ func init() {
 			}
 			if checkups != "" {
 				fmt.Fprintln(out, "  Checkups  ", checkups)
+			}
+			if tidied != "" {
+				fmt.Fprintln(out, "  Tidy undo ", tidied)
+			}
+			if speech != "" {
+				fmt.Fprintf(out, "  Speech     %s (%s)\n", speech, ui.Size(folderSize(speech)))
 			}
 			if pathEntry {
 				fmt.Fprintln(out, "  PATH entry", filepath.Dir(program))
@@ -87,7 +104,7 @@ func init() {
 					return err
 				}
 			}
-			for _, file := range []string{settings, history, checkups} {
+			for _, file := range []string{settings, history, checkups, tidied} {
 				if file == "" {
 					continue
 				}
@@ -95,6 +112,12 @@ func init() {
 					return err
 				}
 				os.Remove(filepath.Dir(file)) // only works when it is empty
+			}
+			if speech != "" {
+				if err := os.RemoveAll(speech); err != nil {
+					return err
+				}
+				os.Remove(filepath.Dir(speech)) // only works when it is empty
 			}
 			os.Remove(program + ".old") // left by sef update on Windows
 			if err := removeProgram(program); err != nil {
@@ -109,7 +132,7 @@ func init() {
 	}
 	uninstall.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would go without removing it")
 	uninstall.Flags().BoolVarP(&yes, "yes", "y", false, "uninstall without asking")
-	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings, saved scan and saved checkups")
+	uninstall.Flags().BoolVar(&keepSettings, "keep-settings", false, "leave the settings, saved scan, saved checkups and tidy undo")
 	rootCmd.AddCommand(uninstall)
 }
 

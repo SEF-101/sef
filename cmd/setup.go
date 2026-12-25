@@ -5,18 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/SEF-101/sef/internal/ui"
-	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 )
 
 func init() {
-	var list, dryRun, yes bool
+	var list, dryRun, yes, bundles bool
+	var use, save, forget string
 
 	setup := &cobra.Command{
 		Use:   "setup [app]...",
@@ -25,8 +24,11 @@ func init() {
 			"other. Apps this computer already has are skipped. Name apps to go without the\n" +
 			"checklist.\n\n" +
 			"Apps come from Homebrew on a Mac and winget on Windows, which download them from\n" +
-			"their makers. Installing accepts each app's own license terms.",
-		Example: "  sef setup\n  sef setup chrome zoom 1password\n  sef setup --list",
+			"their makers. Installing accepts each app's own license terms.\n\n" +
+			"A bundle is a list of apps saved under a name. Use --save to make one, from the\n" +
+			"checklist or from names, and --bundle to install it.",
+		Example: "  sef setup\n  sef setup chrome zoom 1password\n  sef setup --list\n" +
+			"  sef setup --save office chrome zoom slack\n  sef setup --bundle office",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 			apps := availableApps()
@@ -37,20 +39,39 @@ func init() {
 				printApps(out, apps)
 				return nil
 			}
+			switch {
+			case bundles:
+				return printBundles(out)
+			case forget != "":
+				return forgetBundle(out, forget)
+			case save != "":
+				return saveBundle(cmd.Context(), out, apps, save, args)
+			}
 			picked, err := findApps(args)
 			if err != nil {
 				return err
+			}
+			if use != "" {
+				bundled, err := bundleApps(out, use)
+				if err != nil {
+					return err
+				}
+				for _, app := range bundled {
+					if !slices.Contains(picked, app) {
+						picked = append(picked, app)
+					}
+				}
+				if len(picked) == 0 {
+					return fmt.Errorf("nothing in %s is available for this kind of computer", use)
+				}
 			}
 			fmt.Fprintln(out, "Looking at which apps are already here.")
 			has, err := installedApps(cmd.Context(), apps)
 			if err != nil {
 				return err
 			}
-			if len(args) == 0 {
-				if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
-					return errors.New("the checklist needs a terminal. Name the apps instead: sef setup chrome zoom. See them all with: sef setup --list")
-				}
-				if picked, err = pickApps(cmd.Context(), apps, has); err != nil {
+			if len(args) == 0 && use == "" {
+				if picked, err = pickApps(cmd.Context(), apps, has, "install"); err != nil {
 					return err
 				}
 			}
@@ -85,6 +106,11 @@ func init() {
 	setup.Flags().BoolVarP(&list, "list", "l", false, "list the apps and the names to use")
 	setup.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would be installed without installing it")
 	setup.Flags().BoolVarP(&yes, "yes", "y", false, "install without asking")
+	setup.Flags().StringVarP(&use, "bundle", "b", "", "install the apps in a bundle")
+	setup.Flags().StringVar(&save, "save", "", "save apps as a bundle with this name, without installing them")
+	setup.Flags().StringVar(&forget, "forget", "", "delete a bundle. Its apps stay installed")
+	setup.Flags().BoolVar(&bundles, "bundles", false, "list your bundles")
+	setup.MarkFlagsMutuallyExclusive("list", "bundles", "bundle", "save", "forget")
 	rootCmd.AddCommand(setup)
 }
 
@@ -92,20 +118,31 @@ func availableApps() []setupApp {
 	return slices.DeleteFunc(slices.Clone(setupApps), func(app setupApp) bool { return packageName(app) == "" })
 }
 
-// findApps looks up apps by what the person typed.
+// findApps looks up apps for this computer by what the person typed.
 func findApps(names []string) ([]setupApp, error) {
+	found, err := lookUpApps(names)
+	if err != nil {
+		return nil, err
+	}
+	for _, app := range found {
+		if packageName(app) == "" {
+			return nil, errors.New(app.name + " isn't available for this kind of computer. See the names with: sef setup --list")
+		}
+	}
+	return found, nil
+}
+
+// lookUpApps finds apps by name, for any kind of computer.
+func lookUpApps(names []string) ([]setupApp, error) {
 	var found []setupApp
 	var wrong []string
 	for _, name := range names {
 		i := slices.IndexFunc(setupApps, func(app setupApp) bool {
 			return strings.EqualFold(app.id, name) || strings.EqualFold(app.name, name)
 		})
-		switch {
-		case i < 0:
+		if i < 0 {
 			wrong = append(wrong, fmt.Sprintf("there's no app called %q on the list", name))
-		case packageName(setupApps[i]) == "":
-			wrong = append(wrong, setupApps[i].name+" isn't available for this kind of computer")
-		case !slices.Contains(found, setupApps[i]):
+		} else if !slices.Contains(found, setupApps[i]) {
 			found = append(found, setupApps[i])
 		}
 	}
@@ -154,11 +191,7 @@ func installApps(ctx context.Context, out io.Writer, todo, picked []setupApp, in
 		fmt.Fprintln(out, "  ✓ Done")
 	}
 	fmt.Fprintf(out, "\nInstalled %d of %d.\n", len(todo)-len(failed), len(todo))
-	var ids []string
-	for _, app := range picked {
-		ids = append(ids, app.id)
-	}
-	fmt.Fprintf(out, "For the same apps on another computer: sef setup %s\n", strings.Join(ids, " "))
+	printElsewhere(out, picked)
 	if len(failed) > 0 {
 		return fmt.Errorf("couldn't install %s", strings.Join(failed, ", "))
 	}

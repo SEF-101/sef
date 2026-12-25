@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,30 @@ func TestCreateAndLoad(t *testing.T) {
 	cfg, err := Load()
 	if err != nil || len(cfg.ProjectDirs) != 1 || cfg.ProjectDirs[0] != filepath.Join(home, "code") {
 		t.Fatalf("Load = %+v, %v", cfg, err)
+	}
+	// Saving a bundle must keep everything else as it was typed.
+	if err := os.WriteFile(path, []byte(`{"project_dirs": ["~/code"], "stale_days": 7, "later": {"x": 1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, apps := range map[string][]string{"office": {"chrome", "zoom"}, "games": {"steam"}} {
+		if err := SaveBundle(name, apps); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SaveBundle("games", nil); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	for _, want := range []string{`"~/code"`, `"stale_days": 7`, `"later"`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("saving a bundle lost %s:\n%s", want, data)
+		}
+	}
+	if cfg, err := Load(); err != nil || len(cfg.Bundles) != 1 || len(cfg.Bundles["office"]) != 2 {
+		t.Errorf("bundles = %v, %v", cfg.Bundles, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "config-*")); len(left) > 0 {
+		t.Errorf("left behind %v", left)
 	}
 	for _, bad := range []string{`{"project_dirs": ["code"]}`, `{"stale_days": 0}`, `{`} {
 		if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {

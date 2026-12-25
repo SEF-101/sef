@@ -86,14 +86,14 @@ func TestPicker(t *testing.T) {
 	}
 	fresh := func() picker {
 		// Two columns: A B / C, then D E.
-		return picker{apps: apps, has: map[string]bool{"b": true}, ticked: map[string]bool{}, width: 2 * cellWidth, height: 20}
+		return picker{apps: apps, has: map[string]bool{"b": true}, ticked: map[string]bool{}, width: 2 * cellWidth, height: 20, verb: "install"}
 	}
 	p := press(fresh(), " ", "right", " ", "down", " ", "down", "right", " ")
 	// B is already installed, so it can't be ticked.
 	if got := appNames(p.picked()); got != "A, C, E" {
 		t.Errorf("picked %s", got)
 	}
-	mustContain(t, p.View(), "3 picked", "[x] A", "✓  B", ">[x] E")
+	mustContain(t, p.View(), "Pick apps to install. 3 picked", "[x] A", "✓  B", ">[x] E")
 	if p = press(p, "up", "up", "up", "up"); p.at != 0 {
 		t.Errorf("up from the top row went to %d", p.at)
 	}

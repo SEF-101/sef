@@ -18,6 +18,8 @@ type Config struct {
 	ProjectDirs []string `json:"project_dirs"`
 	// StaleDays is how long a project must sit untouched before clean offers its node_modules.
 	StaleDays int `json:"stale_days"`
+	// Bundles are named lists of apps for setup.
+	Bundles map[string][]string `json:"bundles,omitempty"`
 }
 
 func defaults() Config {
@@ -95,6 +97,57 @@ func Create() (path string, created bool, err error) {
 	}
 	_, err = file.Write(append(data, '\n'))
 	return path, true, errors.Join(err, file.Close())
+}
+
+// SaveBundle adds or replaces a named list of apps. No apps removes it. Everything
+// else in the file stays as it was written.
+func SaveBundle(name string, apps []string) error {
+	path, _, err := Create()
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	settings, bundles := map[string]json.RawMessage{}, map[string][]string{}
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if saved, ok := settings["bundles"]; ok {
+		if err := json.Unmarshal(saved, &bundles); err != nil {
+			return fmt.Errorf("%s: bundles: %w", path, err)
+		}
+	}
+	if bundles == nil { // the file says null
+		bundles = map[string][]string{}
+	}
+	if len(apps) == 0 {
+		delete(bundles, name)
+	} else {
+		bundles[name] = apps
+	}
+	if settings["bundles"], err = json.Marshal(bundles); err != nil {
+		return err
+	}
+	if data, err = json.MarshalIndent(settings, "", "  "); err != nil {
+		return err
+	}
+	// Write a new file and swap it in, so a crash can't leave half of the settings.
+	next, err := os.CreateTemp(filepath.Dir(path), "config-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(next.Name())
+	_, err = next.Write(append(data, '\n'))
+	if err = errors.Join(err, next.Close()); err != nil {
+		return err
+	}
+	// Follow a link, for people who keep their settings in a synced folder.
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return err
+	}
+	return os.Rename(next.Name(), path)
 }
 
 func expandHome(path string) (string, error) {

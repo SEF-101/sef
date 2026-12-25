@@ -11,6 +11,7 @@ import (
 	_ "github.com/SEF-101/sef/internal/quiet" // keeps Bubble Tea from slowing down every command
 	"github.com/SEF-101/sef/internal/ui"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/term"
 )
 
 // cellWidth fits the longest name and its checkbox.
@@ -25,17 +26,21 @@ type picker struct {
 	width, height int
 	done, quit    bool
 	paint         ui.Painter
+	verb          string // what Enter does: install or save
 }
 
-func pickApps(ctx context.Context, apps []setupApp, has map[string]bool) ([]setupApp, error) {
-	p := picker{apps: apps, has: has, ticked: map[string]bool{}, width: 80, height: 24, paint: ui.NewPainter(os.Stdout)}
+func pickApps(ctx context.Context, apps []setupApp, has map[string]bool, verb string) ([]setupApp, error) {
+	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
+		return nil, errors.New("the checklist needs a terminal. Name the apps instead, such as chrome zoom. See them all with: sef setup --list")
+	}
+	p := picker{apps: apps, has: has, ticked: map[string]bool{}, width: 80, height: 24, paint: ui.NewPainter(os.Stdout), verb: verb}
 	end, err := tea.NewProgram(p, tea.WithAltScreen(), tea.WithContext(ctx)).Run()
 	if err != nil {
 		return nil, err
 	}
 	p = end.(picker)
 	if p.quit {
-		return nil, errors.New("canceled, so nothing was installed")
+		return nil, errors.New("canceled, so nothing was changed")
 	}
 	return p.picked(), nil
 }
@@ -141,7 +146,7 @@ func (p picker) View() string {
 	top := min(max(0, at-room/2), max(0, len(lines)-room))
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "Pick apps to install. %d picked.\n\n", len(p.picked()))
+	fmt.Fprintf(&b, "Pick apps to %s. %d picked.\n\n", p.verb, len(p.picked()))
 	for _, line := range lines[top:min(len(lines), top+room)] {
 		if line.title != "" {
 			b.WriteString(p.paint.Text(blue, line.title))
@@ -168,6 +173,9 @@ func (p picker) View() string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\nArrows move   Space ticks   Enter installs   Esc cancels   ✓ already here")
+	fmt.Fprintf(&b, "\nArrows move   Space ticks   Enter %ss   Esc cancels", p.verb)
+	if len(p.has) > 0 {
+		b.WriteString("   ✓ already here")
+	}
 	return b.String()
 }

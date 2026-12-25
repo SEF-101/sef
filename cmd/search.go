@@ -35,7 +35,7 @@ func init() {
 			"are plugged in. Results show up as you type. With words, print the matches instead.\n\n" +
 			"Words can be parts of the name or of the folders around it, in any order. * stands for\n" +
 			"anything, so *.pdf finds every PDF. It looks at names, not inside files.\n\n" +
-			"The first time it lists every file, which can take a minute or more. After that it\n" +
+			"The first time it lists every file, which can take a few minutes. After that it\n" +
 			"starts right away and catches up in the background. The list stays on this computer.\n" +
 			"Files your account can't see are left out" + searchNote,
 		Example: "  sef search\n  sef search budget 2026\n  sef search \"*.psd\" --in ~/Documents",
@@ -114,7 +114,7 @@ func printSearch(out io.Writer, s searcher, query string, most int) error {
 	}
 	if list == nil {
 		if file, ok := out.(*os.File); ok && term.IsTerminal(file.Fd()) {
-			fmt.Fprint(out, "Listing every file. This can take a minute.\n\n")
+			fmt.Fprintf(out, "Listing every file. This can take a few minutes%s.\n\n", quickNote())
 		}
 		var err error
 		if list, err = s.scan(); err != nil {
@@ -340,7 +340,7 @@ func (f finder) View() string {
 	case f.err != nil:
 		status = "Couldn't list the files: " + f.err.Error()
 	case f.list == nil:
-		status = "Listing every file for the first time: " + commas(int(f.seen.Load())) + " so far"
+		status = "Listing every file for the first time: " + commas(int(f.seen.Load())) + " so far" + quickNote()
 	case strings.TrimSpace(f.typed) == "":
 		status = commas(len(f.list.parents)) + " files and folders"
 	case f.total > len(f.found):

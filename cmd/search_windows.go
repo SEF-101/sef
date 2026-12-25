@@ -10,7 +10,7 @@ import (
 
 const (
 	fileManager = "File Explorer"
-	searchNote  = "."
+	searchNote  = ".\nIt lists them much faster in a terminal opened as administrator."
 )
 
 // searchDrives is every drive in or plugged into the computer, but not network ones.

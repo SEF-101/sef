@@ -56,6 +56,9 @@ func scanFiles(ctx context.Context, roots []string, skip map[string]bool, seen *
 	var waiting []folder
 	busy := 0
 	for _, root := range roots {
+		if addDrive(ctx, l, root, seen) {
+			continue
+		}
 		waiting = append(waiting, folder{root, l.add(root, uint32(len(l.parents)), isDir)})
 	}
 	stop := context.AfterFunc(ctx, func() {

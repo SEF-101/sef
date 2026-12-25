@@ -99,14 +99,14 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	},
 	"setup": func(t *testing.T, sef sefRunner) {
 		mustContain(t, sef.run(t, "setup", "--list"), "chrome", "Browsers")
-		mustContain(t, sef.run(t, "setup", "chrome", "ffmpeg", "--dry-run"), "Dry run")
 		checkPackageNames(t)
 
-		// One app and one tool, for real. The machine may already have the tool.
+		// One app for real. No other test installs it, so the dry run always has it to do.
 		app := "keka"
 		if runtime.GOOS == "windows" {
 			app = "putty"
 		}
+		mustContain(t, sef.run(t, "setup", "chrome", app, "--dry-run"), "Dry run")
 		mustContain(t, sef.run(t, "setup", app, "--yes"), "Installed 1 of 1", "sef setup "+app)
 		mustContain(t, sef.run(t, "setup", app, "--yes"), "already installed", "Nothing to install")
 	},
@@ -347,8 +347,19 @@ func checkPackageNames(t *testing.T) {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			if runtime.GOOS == "windows" {
-				out, err := exec.Command("winget", "show", "--id", app.winget, "--exact", "--source", "winget",
-					"--accept-source-agreements", "--disable-interactivity").CombinedOutput()
+				var out []byte
+				var err error
+				for range 3 {
+					show := exec.Command("winget", "show", "--id", app.winget, "--exact", "--source", "winget",
+						"--accept-source-agreements", "--disable-interactivity")
+					out, err = show.CombinedOutput()
+					// This code means winget itself broke, which happens now and then. An app
+					// that's gone has another code, so it still fails right away.
+					if err == nil || uint32(show.ProcessState.ExitCode()) != 0x8A150001 {
+						break
+					}
+					time.Sleep(2 * time.Second)
+				}
 				if err != nil {
 					t.Errorf("winget doesn't have %s: %v\n%s", app.winget, err, lastLines(string(out), 2))
 				}

@@ -346,6 +346,15 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, sef.run(t, "search", "zebra quilt 4821"), "Nothing is called that")
 	},
 	"awake": func(t *testing.T, sef sefRunner) {
+		if runtime.GOOS == "linux" {
+			// Linux wants someone signed in at the screen, or root. GitHub's machines only have root.
+			asRoot := filepath.Join(t.TempDir(), "sef")
+			writeFile(t, asRoot, "#!/bin/sh\nexec sudo '"+sef.binary+"' \"$@\"\n")
+			if err := os.Chmod(asRoot, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			sef.binary = asRoot
+		}
 		mustContain(t, sef.run(t, "awake", "2s"), "Keeping the computer awake until", "It can sleep again.")
 		// The command it waits for asks the system what is keeping it awake.
 		ask, want := []string{"pmset", "-g", "assertions"}, "caffeinate asserting"

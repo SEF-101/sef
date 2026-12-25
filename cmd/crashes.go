@@ -78,7 +78,7 @@ func init() {
 			}
 			if slices.ContainsFunc(apps, func(a crashedApp) bool { return !a.whole && !a.system && a.total() >= oftenCrashed }) {
 				fmt.Fprintln(out, "For an app that keeps crashing, update it first with: sef upgrade\nIf that doesn't help, remove it and install it again.")
-			} else if !apps[0].whole {
+			} else if slices.ContainsFunc(apps, func(a crashedApp) bool { return !a.whole && !a.system }) {
 				fmt.Fprintln(out, "An app crashing once or twice is normal.")
 			}
 			if slices.ContainsFunc(apps, func(a crashedApp) bool { return a.system }) {

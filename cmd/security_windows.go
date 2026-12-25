@@ -41,15 +41,15 @@ $wake = @(powercfg /qh SCHEME_CURRENT SUB_NONE CONSOLELOCK | Select-String '0x[0
 }
 
 func checkBitLocker(ctx context.Context) ([]finding, error) {
-	var state *int
+	var drive struct{ State *int }
 	// The usual commands need an administrator, but Explorer tells anyone.
 	err := powershell(ctx, `
-$state = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '/').Self.ExtendedProperty('System.Volume.BitLockerProtection')
-ConvertTo-Json $state`, &state)
+$folder = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\')
+@{ State = $folder.Self.ExtendedProperty('System.Volume.BitLockerProtection') } | ConvertTo-Json`, &drive)
 	if err != nil {
 		return nil, err
 	}
-	return []finding{judgeBitLocker(state)}, nil
+	return []finding{judgeBitLocker(drive.State)}, nil
 }
 
 func checkProtection(ctx context.Context) ([]finding, error) {
@@ -152,12 +152,13 @@ func (s windowsSettings) judge() []finding {
 }
 
 // judgeBitLocker takes Explorer's answer: 1 is on, 2 off, 3 encrypting, 4 decrypting,
-// 5 paused, 6 locked. Editions without encryption give no answer or 0.
+// 5 paused, 6 locked, and 0 when the drive can't be encrypted.
 func judgeBitLocker(state *int) finding {
 	f := finding{Name: "Disk encryption", Value: "On"}
 	const advice = "Turn it on in Settings > Privacy & security > Device encryption, or search for BitLocker. Keep the recovery key somewhere safe."
 	if state == nil {
-		state = new(int)
+		f.Value, f.Status = "Windows doesn't say whether it's on", unknown
+		return f
 	}
 	switch *state {
 	case 1, 6:

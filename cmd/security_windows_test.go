@@ -7,7 +7,7 @@ import (
 
 func TestReadingWindowsSecurity(t *testing.T) {
 	number := func(n int) *int { return &n }
-	for state, want := range map[*int]status{nil: warn, number(0): warn, number(1): good, number(2): warn, number(3): good, number(5): warn} {
+	for state, want := range map[*int]status{nil: unknown, number(0): warn, number(1): good, number(2): warn, number(3): good, number(5): warn} {
 		if got := judgeBitLocker(state); got.Status != want {
 			t.Errorf("BitLocker: got %+v", got)
 		}

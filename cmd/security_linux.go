@@ -32,7 +32,9 @@ func checkLinuxVersion(context.Context) ([]finding, error) {
 // date on the computer itself.
 func judgeLinuxVersion(about map[string]string, list string, now time.Time) finding {
 	f := finding{Name: "System", Value: about["PRETTY_NAME"], Status: info}
-	rows, err := csv.NewReader(strings.NewReader(list)).ReadAll()
+	reader := csv.NewReader(strings.NewReader(list))
+	reader.FieldsPerRecord = -1 // older versions leave out the last ones
+	rows, err := reader.ReadAll()
 	if err != nil || len(rows) == 0 || about["VERSION_ID"] == "" {
 		return f
 	}
@@ -41,13 +43,16 @@ func judgeLinuxVersion(about map[string]string, list string, now time.Time) find
 		column[name] = i
 	}
 	for _, row := range rows[1:] {
+		if len(row) <= max(column["version"], column["eol"]) {
+			continue
+		}
 		// "24.04 LTS" in the list is 24.04 here.
 		if version, _, _ := strings.Cut(row[column["version"]], " "); version != about["VERSION_ID"] {
 			continue
 		}
 		end := row[column["eol"]]
 		// Debian's fixes go on for a while, made by another team.
-		if i, ok := column["eol-lts"]; ok && row[i] != "" {
+		if i, ok := column["eol-lts"]; ok && i < len(row) && row[i] != "" {
 			end = row[i]
 		}
 		until, err := time.Parse(time.DateOnly, end)
@@ -102,7 +107,7 @@ func checkFirewall(ctx context.Context) ([]finding, error) {
 		return []finding{f}, ctx.Err()
 	}
 	f.Value, f.Status = "Off", warn
-	f.Advice = "Turn it on with: sudo ufw enable"
+	f.Advice = "Turn it on with: sef secure"
 	return []finding{f}, ctx.Err()
 }
 

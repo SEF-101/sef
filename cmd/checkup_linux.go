@@ -175,9 +175,9 @@ func snapshot() (map[string]process, float64) {
 	files, _ := filepath.Glob("/proc/[0-9]*/stat")
 	for _, file := range files {
 		dir := filepath.Dir(file)
-		name, cpu, ok := parseStat(readText(file))
-		if !ok {
-			continue // it ended just now
+		name, parent, cpu, ok := parseStat(readText(file))
+		if own := strconv.Itoa(os.Getpid()); !ok || parent == own || filepath.Base(dir) == own {
+			continue // it ended just now, or it's sef checking things
 		}
 		// Names are cut off at 15 letters, so look at how it was started.
 		command, _, _ := strings.Cut(readText(filepath.Join(dir, "cmdline")), "\x00")
@@ -193,18 +193,18 @@ func snapshot() (map[string]process, float64) {
 }
 
 // parseStat reads "12 (name) S ..." where a name can have spaces and brackets.
-func parseStat(text string) (name string, cpu float64, ok bool) {
+func parseStat(text string) (name, parent string, cpu float64, ok bool) {
 	open, shut := strings.Index(text, "("), strings.LastIndex(text, ")")
 	if open < 0 || shut < open {
-		return "", 0, false
+		return "", "", 0, false
 	}
 	fields := strings.Fields(text[shut+1:])
 	if len(fields) < 13 {
-		return "", 0, false
+		return "", "", 0, false
 	}
 	user, _ := strconv.ParseFloat(fields[11], 64)
 	system, _ := strconv.ParseFloat(fields[12], 64)
-	return text[open+1 : shut], user + system, true
+	return text[open+1 : shut], fields[1], user + system, true
 }
 
 var errOnlyApt = errors.New("this only works on Linux systems that use apt, such as Ubuntu, Debian and Mint")

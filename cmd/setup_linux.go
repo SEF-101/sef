@@ -32,6 +32,9 @@ func installedApps(ctx context.Context, apps []setupApp) (map[string]bool, error
 	for _, app := range apps {
 		if app.linux != "" && !onFlathub(app.linux) {
 			args = append(args, app.linux)
+			if extra := aptExtras[app.linux]; extra != "" {
+				args = append(args, extra)
+			}
 		}
 	}
 	// It exits with an error when it doesn't know one of them.
@@ -43,7 +46,7 @@ func installedApps(ctx context.Context, apps []setupApp) (map[string]bool, error
 	}
 	has := map[string]bool{}
 	for _, app := range apps {
-		has[app.id] = installed[app.linux]
+		has[app.id] = installed[app.linux] && (installed[aptExtras[app.linux]] || aptExtra(ctx, app.linux) == "")
 		for _, name := range []string{app.id, app.brew, app.command, linuxCommands[app.id]} {
 			if _, err := exec.LookPath(name); name != "" && err == nil {
 				has[app.id] = true
@@ -76,6 +79,22 @@ func aptInstall(ctx context.Context, args ...string) error {
 	return aptChange(ctx, append([]string{"install"}, args...)...)
 }
 
+// aptExtras are parts that a package needs to be useful, and that newer versions of
+// Ubuntu and Debian split off. Without this one, HEIC support can't open HEIC photos.
+var aptExtras = map[string]string{"libheif-examples": "libheif-plugin-libde265"}
+
+// aptExtra is the part that goes with a package, if this system has it separately.
+func aptExtra(ctx context.Context, name string) string {
+	extra := aptExtras[name]
+	if extra == "" {
+		return ""
+	}
+	if text, err := output(ctx, "apt-cache", "show", extra); err != nil || text == "" {
+		return ""
+	}
+	return extra
+}
+
 func aptChange(ctx context.Context, args ...string) error {
 	command := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "--yes"}, aptOptions...)
 	return asAdmin(ctx, append(command, args...)...)
@@ -83,7 +102,13 @@ func aptChange(ctx context.Context, args ...string) error {
 
 func installApp(ctx context.Context, app setupApp) error {
 	if !onFlathub(app.linux) {
-		return aptInstall(ctx, app.linux)
+		if err := aptInstall(ctx, app.linux); err != nil {
+			return err
+		}
+		if extra := aptExtra(ctx, app.linux); extra != "" {
+			return aptInstall(ctx, extra)
+		}
+		return nil
 	}
 	if _, err := exec.LookPath("flatpak"); err != nil {
 		if err := aptInstall(ctx, "flatpak"); err != nil {

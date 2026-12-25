@@ -16,8 +16,8 @@ func TestLinuxCheckupParsing(t *testing.T) {
 	if wholeMemory(16000000*1024) != 16<<30 {
 		t.Error("16 GB should not look like 15")
 	}
-	name, cpu, ok := parseStat("12 (a (b) c) S 1 2 3 4 5 6 7 8 9 10 30 12 0 0")
-	if !ok || name != "a (b) c" || cpu != 42 {
+	name, parent, cpu, ok := parseStat("12 (a (b) c) S 1 2 3 4 5 6 7 8 9 10 30 12 0 0")
+	if !ok || name != "a (b) c" || parent != "1" || cpu != 42 {
 		t.Errorf("stat = %q, %v, %v", name, cpu, ok)
 	}
 	got := parseApt("Inst gh [2.1] (2.2 stable [amd64])\nInst new-part (1.0 stable [amd64])\nConf gh (2.2 stable [amd64])")
@@ -74,7 +74,7 @@ func TestLinuxNetParsing(t *testing.T) {
 }
 
 func TestLinuxVersionSupport(t *testing.T) {
-	list := "version,codename,series,created,release,eol,eol-server\n24.04 LTS,Noble Numbat,noble,2023-10-26,2024-04-25,2029-05-31,2029-05-31\n"
+	list := "version,codename,series,created,release,eol,eol-server\n4.10,Warty Warthog,warty,2004-03-05,2004-10-20,2006-04-30\n24.04 LTS,Noble Numbat,noble,2023-10-26,2024-04-25,2029-05-31,2029-05-31\n"
 	about := map[string]string{"PRETTY_NAME": "Ubuntu 24.04", "VERSION_ID": "24.04"}
 	for year, want := range map[int]status{2026: good, 2030: bad} {
 		if f := judgeLinuxVersion(about, list, time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)); f.Status != want {

@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -112,7 +113,11 @@ func TestSavedList(t *testing.T) {
 }
 
 func TestFinderScreen(t *testing.T) {
-	list, _ := madeList(t, "Work/budget with a very long name that goes on and on and on.xlsx", "Work/budget.xlsx", "odd\x1b[31mbudget")
+	odd := "odd\x1b[31mbudget"
+	if runtime.GOOS == "windows" { // it doesn't allow such names
+		odd = "odd budget"
+	}
+	list, _ := madeList(t, "Work/budget with a very long name that goes on and on and on.xlsx", "Work/budget.xlsx", odd)
 	var m tea.Model = finder{searcher: searcher{ctx: t.Context(), seen: &atomic.Int64{}}}
 	m, _ = m.Update(scannedList{list, nil})
 	send := func(msg tea.Msg) {

@@ -199,7 +199,7 @@ func measureReach(ctx context.Context) reach {
 	}
 	// Apple's page for spotting login pages always says Success.
 	client := &http.Client{Timeout: 10 * time.Second}
-	page, err := get(client, "http://captive.apple.com/hotspot-detect.html")
+	page, err := get(client, "http://captive.apple.com/hotspot-detect.html", "")
 	var lookup *net.DNSError
 	r.names = !errors.As(err, &lookup)
 	r.web = err == nil && strings.Contains(string(page), "Success")

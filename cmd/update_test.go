@@ -27,11 +27,11 @@ func TestLatestTagAndDownload(t *testing.T) {
 	if tag, err := latestTag(server.Client(), server.URL); err != nil || tag != "v1.2.3" {
 		t.Fatalf("latestTag = %q, %v", tag, err)
 	}
-	if data, err := download(server.Client(), server.URL, "good"); err != nil || string(data) != string(good) {
+	if data, err := download(server.Client(), server.URL, "good", "Downloading"); err != nil || string(data) != string(good) {
 		t.Fatalf("download good = %q, %v", data, err)
 	}
 	for _, name := range []string{"tampered", "missing"} {
-		if _, err := download(server.Client(), server.URL, name); err == nil {
+		if _, err := download(server.Client(), server.URL, name, "Downloading"); err == nil {
 			t.Errorf("download %s should fail", name)
 		}
 	}

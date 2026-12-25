@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SEF-101/sef/internal/ui"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
 )
@@ -41,7 +42,7 @@ func init() {
 				fmt.Fprintf(out, "Already up to date (%s).\n", version)
 				return nil
 			}
-			binary, err := download(client, releasesURL+"/download/"+latest, assetName())
+			binary, err := download(client, releasesURL+"/download/"+latest, assetName(), "Downloading "+strings.TrimPrefix(latest, "v"))
 			if err != nil {
 				return err
 			}
@@ -87,9 +88,10 @@ func latestTag(client *http.Client, releases string) (string, error) {
 	return tag, nil
 }
 
-// download fetches a release file and checks it against checksums.txt.
-func download(client *http.Client, base, name string) ([]byte, error) {
-	sums, err := get(client, base+"/checksums.txt")
+// download fetches a release file and checks it against checksums.txt. The label
+// goes next to the loading bar.
+func download(client *http.Client, base, name, label string) ([]byte, error) {
+	sums, err := get(client, base+"/checksums.txt", "")
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +105,7 @@ func download(client *http.Client, base, name string) ([]byte, error) {
 	if want == "" {
 		return nil, fmt.Errorf("this release has no %s", name)
 	}
-	data, err := get(client, base+"/"+name)
+	data, err := get(client, base+"/"+name, label)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +116,8 @@ func download(client *http.Client, base, name string) ([]byte, error) {
 	return data, nil
 }
 
-func get(client *http.Client, url string) ([]byte, error) {
+// get fetches a file, with a loading bar if there is a label.
+func get(client *http.Client, url, label string) ([]byte, error) {
 	resp, err := client.Get(url)
 	if err != nil {
 		return nil, err
@@ -123,7 +126,12 @@ func get(client *http.Client, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: %s", url, resp.Status)
 	}
-	return io.ReadAll(resp.Body)
+	if label == "" {
+		return io.ReadAll(resp.Body)
+	}
+	bar := ui.NewProgress(os.Stdout, label, resp.ContentLength)
+	defer bar.Close()
+	return io.ReadAll(io.TeeReader(resp.Body, bar))
 }
 
 // replace swaps the program at target for a new one, putting the old one back on failure.

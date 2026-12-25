@@ -113,6 +113,50 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 			t.Fatal("space changed a file: ", err)
 		}
 	},
+	"startup": func(t *testing.T, sef sefRunner) {
+		var names []string
+		if runtime.GOOS == "windows" {
+			// One of each kind: registry, 32-bit, shortcut and Store.
+			setup := exec.Command("powershell", "-NoProfile", "-Command", `
+$ErrorActionPreference = 'Stop'
+$run = 'Microsoft/Windows/CurrentVersion/Run'
+New-Item -Force HKCU:/Software/$run | Out-Null
+Set-ItemProperty HKCU:/Software/$run 'Sef User' 'notepad.exe'
+Set-ItemProperty HKLM:/Software/$run 'Sef Everyone' 'notepad.exe'
+Set-ItemProperty HKLM:/Software/WOW6432Node/$run 'Sef Old' 'notepad.exe'
+$store = 'HKCU:/Software/Classes/Local Settings/Software/Microsoft/Windows/CurrentVersion/AppModel/SystemAppData/SEF.SefStore_abc/Task'
+New-Item -Force $store | Out-Null
+Set-ItemProperty $store State 2 -Type DWord`)
+			if out, err := setup.CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			writeFile(t, filepath.Join(sef.home, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "Sef Shortcut.lnk"), "x")
+			names = []string{"Sef User", "Sef Everyone", "Sef Old", "Sef Shortcut", "SefStore"}
+		} else {
+			writeFile(t, filepath.Join(sef.home, "Library", "LaunchAgents", "com.sef.test.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>com.sef.test</string>
+<key>Program</key><string>/usr/bin/sef-agent</string><key>RunAtLoad</key><true/></dict></plist>`)
+			mustContain(t, sef.run(t, "startup", "on", "/System/Applications/Calculator.app"), "Calculator will open")
+			names = []string{"sef-agent", "Calculator"}
+		}
+		isOn := func(name string) bool {
+			on, _, _ := strings.Cut(sef.run(t, "startup"), "Turned off")
+			return strings.Contains(on, "  "+name+" ")
+		}
+		for _, name := range names {
+			if !isOn(name) {
+				t.Errorf("%s should start on", name)
+			}
+			mustContain(t, sef.run(t, "startup", "off", name), name+" won't open")
+			if isOn(name) {
+				t.Errorf("%s is still on", name)
+			}
+			if name == "Calculator" {
+				name = "/System/Applications/Calculator.app" // not in /Applications, so it needs the full path
+			}
+			mustContain(t, sef.run(t, "startup", "on", name), "will open at startup")
+		}
+	},
 	"uninstall": func(t *testing.T, sef sefRunner) {
 		t.Setenv("LocalAppData", sef.home)
 		t.Setenv("ZDOTDIR", sef.home)

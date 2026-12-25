@@ -21,3 +21,30 @@ func TestMacParsing(t *testing.T) {
 		t.Error("a cable connection should have no Wi-Fi signal")
 	}
 }
+
+func TestParseSwitches(t *testing.T) {
+	got := parseSwitches(`
+	disabled services = {
+		"com.docker.helper" => enabled
+		"com.elgato.StreamDeck" => disabled
+		"old.on" => false
+		"old.off" => true
+	}`)
+	for label, want := range map[string]bool{"com.docker.helper": true, "com.elgato.StreamDeck": false, "old.on": true, "old.off": false} {
+		if on, ok := got[label]; !ok || on != want {
+			t.Errorf("%s is %v, want %v", label, on, want)
+		}
+	}
+}
+
+func TestAgentName(t *testing.T) {
+	for want, agent := range map[string]launchAgent{
+		"Microsoft AutoUpdate": {ProgramArguments: []string{"/Library/MAU2.0/Microsoft AutoUpdate.app/Contents/MacOS/Assistant.app/Contents/MacOS/Assistant", "--x"}},
+		"watchman":             {Program: "/opt/homebrew/bin/watchman"},
+		"com.sef.nothing":      {Label: "com.sef.nothing"},
+	} {
+		if got := agentName(agent); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}

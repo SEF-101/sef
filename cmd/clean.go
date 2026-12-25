@@ -28,7 +28,7 @@ func init() {
 	clean := &cobra.Command{
 		Use:   "clean",
 		Short: "Clear caches and old node_modules to free up space",
-		Long: "Clear Xcode, Homebrew and npm caches, plus node_modules in projects you have not\n" +
+		Long: "Clear caches from npm, Xcode, Homebrew, pip and picture previews, plus node_modules in projects you have not\n" +
 			"touched lately. Shows what it found and asks before deleting anything.\n\n" +
 			"Run sef config to find the settings file, then list your project folders in it.",
 		Args: cobra.NoArgs,
@@ -108,6 +108,16 @@ func findCaches() ([]junk, error) {
 		candidates = []junk{
 			{label: "Xcode builds", path: filepath.Join(home, "Library/Developer/Xcode/DerivedData")},
 			{label: "Homebrew downloads", path: filepath.Join(home, "Library/Caches/Homebrew")},
+			{label: "npm cache", path: filepath.Join(home, ".npm/_cacache")},
+		}
+	case "linux":
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return nil, err
+		}
+		candidates = []junk{
+			{label: "thumbnails", path: filepath.Join(cache, "thumbnails")},
+			{label: "pip downloads", path: filepath.Join(cache, "pip")},
 			{label: "npm cache", path: filepath.Join(home, ".npm/_cacache")},
 		}
 	case "windows":

@@ -297,7 +297,7 @@ func (s *scanner) isPersonal(dir string) bool {
 	if strings.HasPrefix(name, ".") || name == "node_modules" || name == "Pods" {
 		return false
 	}
-	if filepath.Dir(dir) == s.home && (name == "Library" || name == "AppData") {
+	if filepath.Dir(dir) == s.home && (name == "Library" || name == "AppData" || name == "snap") {
 		return false
 	}
 	// These look like single files on a Mac but are folders.

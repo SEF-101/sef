@@ -24,7 +24,8 @@ func init() {
 			"other. Apps this computer already has are skipped. Name apps to go without the\n" +
 			"checklist.\n\n" +
 			"Apps come from Homebrew on a Mac and winget on Windows, which download them from\n" +
-			"their makers. Installing accepts each app's own license terms.\n\n" +
+			"their makers. On Linux they come from Flathub, where some are packaged by volunteers\n" +
+			"instead of the maker, and from apt. Installing accepts each app's own license terms.\n\n" +
 			"A bundle is a list of apps saved under a name. Use --save to make one, from the\n" +
 			"checklist or from names, and --bundle to install it.",
 		Example: "  sef setup\n  sef setup chrome zoom 1password\n  sef setup --list\n" +

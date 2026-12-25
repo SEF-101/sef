@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -52,9 +51,6 @@ func init() {
 			"megabytes on a fast connection. Skip it with --quick.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-				return fmt.Errorf("net does not work on %s yet", runtime.GOOS)
-			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), checkupTimeout)
 			defer cancel()
 			out := cmd.OutOrStdout()

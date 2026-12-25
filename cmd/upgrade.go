@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -33,9 +32,6 @@ func init() {
 			"To update sef itself, use: sef update",
 		Example: "  sef upgrade\n  sef upgrade zoom vlc\n  sef upgrade --yes",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-				return fmt.Errorf("upgrade does not work on %s yet", runtime.GOOS)
-			}
 			out := cmd.OutOrStdout()
 			fmt.Fprint(out, "Looking for newer versions. This can take a minute.\n\n")
 			waiting, err := findUpgrades(cmd.Context())

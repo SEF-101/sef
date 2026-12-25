@@ -14,7 +14,7 @@ func TestSetupAppsMakeSense(t *testing.T) {
 	closed := map[string]bool{}
 	group := ""
 	for _, app := range setupApps {
-		if seen[app.id] || app.id == "" || app.name == "" || app.brew == "" && app.winget == "" {
+		if seen[app.id] || app.id == "" || app.name == "" || app.brew == "" && app.winget == "" && app.linux == "" {
 			t.Errorf("%+v is incomplete or listed twice", app)
 		}
 		seen[app.id] = true

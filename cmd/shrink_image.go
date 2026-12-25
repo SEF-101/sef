@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"golang.org/x/image/draw"
 )
@@ -55,6 +56,19 @@ func readPicture(ctx context.Context, path, dir string) ([]byte, error) {
 	converted := filepath.Join(dir, "converted.jpg")
 	if runtime.GOOS == "darwin" {
 		c = exec.CommandContext(ctx, "sips", "-s", "format", "jpeg", "-s", "formatOptions", "100", path, "--out", converted)
+	} else if ext := strings.ToLower(filepath.Ext(path)); runtime.GOOS == "linux" && (ext == ".heic" || ext == ".heif") {
+		// Photos from phones are made of tiles, and the ffmpeg in Ubuntu only opens one of them.
+		heif := ""
+		for _, name := range []string{"heif-dec", "heif-convert"} { // it was renamed
+			if heif, err = exec.LookPath(name); err == nil {
+				break
+			}
+		}
+		if err != nil {
+			return nil, errors.New("this needs a small free program for HEIC photos. Install it with: sef setup heic")
+		}
+		converted = filepath.Join(dir, "converted.png")
+		c = exec.CommandContext(ctx, heif, path, converted)
 	} else {
 		ffmpeg, err := findFFmpeg()
 		if err != nil {

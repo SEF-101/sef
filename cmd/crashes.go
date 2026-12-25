@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"runtime"
 	"slices"
 	"time"
 
@@ -35,9 +34,6 @@ func init() {
 		Example: "  sef crashes\n  sef crashes --days 7",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-				return fmt.Errorf("crashes does not work on %s yet", runtime.GOOS)
-			}
 			if days < 1 {
 				return fmt.Errorf("--days must be at least 1")
 			}

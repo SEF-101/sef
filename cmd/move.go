@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -29,9 +28,6 @@ func init() {
 		Example: "  sef move\n  sef move --client \"Pat Lee\"",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-				return fmt.Errorf("move does not work on %s yet", runtime.GOOS)
-			}
 			ctx, out := cmd.Context(), cmd.OutOrStdout()
 			var groups []reportGroup
 			show := func(title string, rows []finding) {

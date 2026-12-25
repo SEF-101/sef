@@ -175,5 +175,8 @@ func openFile(path string) error {
 	if runtime.GOOS == "windows" {
 		return exec.Command("rundll32", "url.dll,FileProtocolHandler", path).Run()
 	}
+	if runtime.GOOS == "linux" {
+		return exec.Command("xdg-open", path).Run()
+	}
 	return exec.Command("open", path).Run()
 }

@@ -55,6 +55,7 @@
         }
         $got = (Get-FileHash "$tmp\$name" -Algorithm SHA256).Hash
         if (-not $want -or $want -ne $got) { throw 'The download does not match its checksum. Nothing was installed.' }
+        $first = -not (Test-Path "$dir\sef.exe")
         New-Item -ItemType Directory $dir -Force | Out-Null
         Move-Item "$tmp\$name" "$dir\sef.exe" -Force
     } finally {
@@ -74,5 +75,9 @@
     }
     $key.Close()
     if (($env:Path -split ';') -notcontains $dir) { $env:Path += ";$dir" }
-    Write-Host 'Try: sef --help'
+    Write-Host 'To use it, type: sef'
+    # The first time, show what sef can do, if a person is there to see it.
+    if ($first -and -not $env:CI -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
+        & "$dir\sef.exe"
+    }
 }

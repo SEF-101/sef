@@ -28,6 +28,14 @@ fetch() {
 	if command -v curl >/dev/null; then curl -fsSL "$1" -o "$2"; else wget -qO "$2" "$1"; fi
 }
 
+# The first time, show what sef can do. The menu needs a person at a terminal, which
+# isn't what this script itself reads from.
+welcome() {
+	if [ -n "$first" ] && [ -t 1 ] && [ -z "${CI:-}" ] && (: </dev/tty) 2>/dev/null; then
+		"$dir/sef" </dev/tty || true
+	fi
+}
+
 main() {
 	base="https://github.com/SEF-101/sef/releases/latest/download"
 	dir="$HOME/.local/bin"
@@ -57,25 +65,28 @@ main() {
 		exit 1
 	fi
 
+	first=""
+	if [ ! -e "$dir/sef" ]; then first=1; fi
 	mkdir -p "$dir"
 	chmod 755 "$tmp/$name"
 	mv -f "$tmp/$name" "$dir/sef"
 	echo "Installed $("$dir/sef" --version) in $dir"
 
 	case ":$PATH:" in
-		*":$dir:"*) echo "Try: sef --help"; return ;;
+		*":$dir:"*) echo "To use it, type: sef"; welcome; return ;;
 	esac
 	line='export PATH="$HOME/.local/bin:$PATH"'
 	case "${SHELL:-}" in
 		*/zsh) rc="${ZDOTDIR:-$HOME}/.zshrc" ;;
 		*/bash) if [ "$system" = "darwin" ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
-		*) echo "Add $dir to your PATH to finish."; return ;;
+		*) echo "Add $dir to your PATH to finish."; welcome; return ;;
 	esac
 	if ! grep -qsF "$line" "$rc"; then
 		printf '\n# added by the sef installer\n%s\n' "$line" >> "$rc"
 		echo "Added $dir to your PATH in $rc"
 	fi
-	echo "Open a new terminal window, then try: sef --help"
+	echo "From now on, open a new terminal window and type: sef"
+	welcome
 }
 
 # Wrapped in a function so a half-finished download never runs.

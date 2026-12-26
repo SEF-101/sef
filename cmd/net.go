@@ -65,11 +65,13 @@ func init() {
 
 // checkNet runs the network checks, ending with where the problem is, if any.
 func checkNet(ctx context.Context, speed bool, show func([]finding)) []finding {
+	reached := make(chan reach, 1)
+	go func() { reached <- measureReach(ctx) }()
 	n, err := currentNetwork(ctx)
 	if err != nil {
 		n = network{}
 	}
-	r := measureReach(ctx)
+	r := <-reached
 	all := netFindings(n, r)
 	show(all)
 	if speed && r.internet > 0 && r.web {

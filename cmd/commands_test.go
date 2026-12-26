@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -408,14 +409,9 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		mustContain(t, sef.run(t, "text", blank), "No text found")
 	},
 	"transcribe": func(t *testing.T, sef sefRunner) {
-		answer, err := http.Get("https://raw.githubusercontent.com/ggml-org/whisper.cpp/b5907/samples/jfk.wav")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer answer.Body.Close()
-		speech, err := io.ReadAll(answer.Body)
-		if err != nil || answer.StatusCode != http.StatusOK {
-			t.Fatal(answer.Status, err)
+		speech, code, err := fetch("https://raw.githubusercontent.com/ggml-org/whisper.cpp/b5907/samples/jfk.wav", retryWait)
+		if err != nil || code != http.StatusOK {
+			t.Fatal(code, err)
 		}
 		dir := t.TempDir()
 		recording := filepath.Join(dir, "speech.wav")
@@ -829,14 +825,8 @@ func checkPackageNames(t *testing.T) {
 					}
 					return
 				}
-				answer, err := http.Get("https://flathub.org/api/v2/appstream/" + app.linux)
-				if err != nil {
-					t.Error(err)
-					return
-				}
-				answer.Body.Close()
-				if answer.StatusCode != http.StatusOK {
-					t.Errorf("Flathub doesn't have %s: %s", app.linux, answer.Status)
+				if _, code, err := fetch("https://flathub.org/api/v2/appstream/"+app.linux, retryWait); err != nil || code != http.StatusOK {
+					t.Errorf("Flathub doesn't have %s: %d, %v", app.linux, code, err)
 				}
 				return
 			}
@@ -844,21 +834,67 @@ func checkPackageNames(t *testing.T) {
 			if app.command != "" {
 				kind = "formula"
 			}
-			answer, err := http.Get("https://formulae.brew.sh/api/" + kind + "/" + url.PathEscape(app.brew) + ".json")
-			if err != nil {
-				t.Error(err)
+			page, code, err := fetch("https://formulae.brew.sh/api/"+kind+"/"+url.PathEscape(app.brew)+".json", retryWait)
+			if err != nil || code != http.StatusOK {
+				t.Errorf("Homebrew doesn't have %s: %d, %v", app.brew, code, err)
 				return
 			}
-			defer answer.Body.Close()
 			var about struct{ Deprecated, Disabled bool }
-			if err := json.NewDecoder(answer.Body).Decode(&about); answer.StatusCode != http.StatusOK || err != nil || about.Disabled {
-				t.Errorf("Homebrew doesn't have %s: %s, %v", app.brew, answer.Status, err)
+			if err := json.Unmarshal(page, &about); err != nil || about.Disabled {
+				t.Errorf("Homebrew doesn't have %s: %v", app.brew, err)
 			} else if about.Deprecated {
 				t.Logf("Homebrew will drop %s soon", app.brew)
 			}
 		})
 	}
 	wait.Wait()
+}
+
+// retryWait is how long fetch gives a site that's down before asking again.
+const retryWait = 10 * time.Second
+
+// fetch downloads something for a test. A site that's briefly down gets two more tries,
+// but an answer such as "not found" counts right away.
+func fetch(url string, wait time.Duration) (body []byte, code int, err error) {
+	client := &http.Client{Timeout: time.Minute}
+	for try := range 3 {
+		if try > 0 {
+			time.Sleep(wait)
+		}
+		var answer *http.Response
+		if answer, err = client.Get(url); err != nil {
+			continue
+		}
+		code = answer.StatusCode
+		body, err = io.ReadAll(answer.Body)
+		answer.Body.Close()
+		if err == nil && code < 500 && code != http.StatusTooManyRequests {
+			break
+		}
+	}
+	return body, code, err
+}
+
+func TestFetchTriesAgain(t *testing.T) {
+	asked := map[string]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Path]++
+		switch {
+		case r.URL.Path == "/gone":
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/down" || asked[r.URL.Path] < 3:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			fmt.Fprint(w, "hello")
+		}
+	}))
+	defer server.Close()
+	for path, want := range map[string]struct{ code, asked int }{"/busy": {200, 3}, "/down": {503, 3}, "/gone": {404, 1}} {
+		body, code, err := fetch(server.URL+path, time.Millisecond)
+		if err != nil || code != want.code || asked[path] != want.asked || (code == 200) != (string(body) == "hello") {
+			t.Errorf("%s gave %d %q, %v after %d tries", path, code, body, err, asked[path])
+		}
+	}
 }
 
 func TestEveryCommandIsTested(t *testing.T) {

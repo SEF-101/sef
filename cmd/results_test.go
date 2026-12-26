@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -64,4 +65,50 @@ func TestIdleAppsAreLeftOut(t *testing.T) {
 	if got := judgeProcesses([]process{{"Browser", 0.4, 5}}); got[0].Value != "Nothing much" {
 		t.Errorf("got %+v", got[0])
 	}
+}
+
+func TestSlowUpdatesDontHoldUpTheRest(t *testing.T) {
+	answer := func(name string) check {
+		return check{name, func(context.Context) ([]finding, error) { return []finding{{Name: name, Status: warn}}, nil }}
+	}
+	shown := make(chan struct{})
+	updates := check{slowCheck, func(ctx context.Context) ([]finding, error) {
+		select {
+		case <-shown: // security is on the screen
+		case <-ctx.Done():
+			t.Error("security waited for the updates")
+		}
+		return []finding{{Name: slowCheck, Status: warn}}, nil
+	}}
+	out := &signalWriter{want: "Firewall", seen: shown}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	r := &results{out: out, number: true}
+	groups := checkBoth(ctx, r, []check{answer("Disk"), updates}, []check{answer("Firewall")})
+	disk, firewall, last := strings.Index(out.text, "Disk"), strings.Index(out.text, "Firewall"), strings.Index(out.text, slowCheck)
+	if disk < 0 || disk > firewall || firewall > last {
+		t.Errorf("wrong order:\n%s", out.text)
+	}
+	// On the page it stays with the rest of the computer.
+	if rows := groups[0].Rows; len(rows) != 2 || rows[1].Name != slowCheck || len(groups[1].Rows) != 1 {
+		t.Errorf("got %+v", groups)
+	}
+	if len(checksNamed(slowCheck)) != 1 {
+		t.Errorf("no check is called %s", slowCheck)
+	}
+}
+
+// signalWriter closes seen once want has been written.
+type signalWriter struct {
+	text, want string
+	seen       chan struct{}
+}
+
+func (w *signalWriter) Write(p []byte) (int, error) {
+	before := strings.Contains(w.text, w.want)
+	w.text += string(p)
+	if !before && strings.Contains(w.text, w.want) {
+		close(w.seen)
+	}
+	return len(p), nil
 }

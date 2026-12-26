@@ -120,11 +120,38 @@ func runCheckup(cmd *cobra.Command, o checkupOptions) error {
 
 // checkGroups runs everything that goes on a page about this computer.
 func checkGroups(ctx context.Context, r *results) []reportGroup {
-	groups := []reportGroup{{"This computer", r.run(ctx, checkupChecks)}}
+	return checkBoth(ctx, r, checkupChecks, securityChecks)
+}
+
+// slowCheck asks a server which updates there are. That can take longer than everything
+// else together, so it starts first and shows last.
+const slowCheck = "Updates"
+
+func checkBoth(ctx context.Context, r *results, computer, security []check) []reportGroup {
+	var quick, slow []check
+	for _, c := range computer {
+		if c.name == slowCheck {
+			slow = append(slow, c)
+		} else {
+			quick = append(quick, c)
+		}
+	}
+	late := make(chan []finding, 1)
+	go func() { late <- checkFor(ctx, slow, func([]finding) {}) }()
+
+	rows := r.run(ctx, quick)
 	if r.all {
 		fmt.Fprint(r.out, "\nSecurity\n\n")
 	}
-	return append(groups, reportGroup{"Security", r.run(ctx, securityChecks)})
+	safety := r.run(ctx, security)
+	if r.all {
+		fmt.Fprintln(r.out)
+	}
+	r.waiting = []string{slowCheck}
+	r.wait()
+	found := <-late
+	r.show(found)
+	return []reportGroup{{"This computer", append(rows, found...)}, {"Security", safety}}
 }
 
 func judgeDisk(free, total int64) finding {

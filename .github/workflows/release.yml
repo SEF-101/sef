@@ -5,13 +5,32 @@ on:
 permissions:
   contents: write
 jobs:
-  # Nothing ships unless every command works.
+  # Nothing ships unless every command works. The tests already ran when this commit was
+  # pushed to a branch, so wait for those. A tag on a commit that wasn't gets its own.
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: look
+        run: sh .github/tested.sh "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
   test:
+    needs: tested
+    if: needs.tested.outputs.passed != 'true'
     uses: ./.github/workflows/test.yml
     permissions:
       contents: read
   release:
-    needs: test
+    needs: [tested, test]
+    # Without this, skipping the tests would skip the release too.
+    if: ${{ !cancelled() && needs.tested.result == 'success' && (needs.tested.outputs.passed == 'true' || needs.test.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,6 +47,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   install:
     needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     uses: ./.github/workflows/install.yml
     permissions:
       contents: read

@@ -93,7 +93,7 @@ func running(w restartWay, name string, args ...string) restartWay {
 
 func tryRestart(ctx context.Context, name string, args ...string) error {
 	c := exec.CommandContext(ctx, name, args...)
-	c.Stdin = os.Stdin // Linux may ask for a password, on the terminal itself
+	c.Stdin = os.Stdin // sudo may ask for a password, on the terminal itself
 	text, err := c.CombinedOutput()
 	if err == nil {
 		return nil

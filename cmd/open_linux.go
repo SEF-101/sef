@@ -56,12 +56,10 @@ var kdePages = map[string]string{
 	"notifications": "kcm_notifications",
 	"defaults":      "kcm_componentchooser",
 	"startup":       "kcm_autostart",
-	"updates":       "kcm_updates",
 	"users":         "kcm_users",
 	"password":      "kcm_users",
 	"date":          "kcm_clock",
 	"language":      "kcm_regionandlang",
-	"about":         "kcm_about-distro",
 }
 
 // linuxTools are apps for each job. The first one that's installed opens.
@@ -72,7 +70,8 @@ var linuxTools = map[string][]string{
 	"logs":     {"gnome-logs", "ksystemlog"},
 	"updates":  {"update-manager", "gnome-software --mode=updates", "plasma-discover --mode Update"},
 	"firewall": {"gufw", "firewall-config"},
-	"devices":  {"hardinfo2", "hardinfo"},
+	"devices":  {"hardinfo2", "hardinfo", "kinfocenter"},
+	"about":    {"kinfocenter"},
 	"printers": {"system-config-printer"},
 	"sound":    {"pavucontrol"},
 }

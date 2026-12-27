@@ -206,6 +206,9 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 	"repair": func(t *testing.T, sef sefRunner) {
 		for _, f := range fixes {
 			t.Run(f.name, func(t *testing.T) {
+				if f.name == "apt" { // Linux may be installing its own updates right now
+					asRoot(t, "timeout 300 sh -c 'while fuser -s /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock; do sleep 1; done'")
+				}
 				mustContain(t, sef.run(t, "repair", f.name), "✓ "+f.name)
 			})
 		}

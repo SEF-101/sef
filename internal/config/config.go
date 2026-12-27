@@ -20,6 +20,16 @@ type Config struct {
 	StaleDays int `json:"stale_days"`
 	// Bundles are named lists of apps for setup.
 	Bundles map[string][]string `json:"bundles,omitempty"`
+	// Computers are the ones wake can turn on, by name.
+	Computers map[string]Computer `json:"computers,omitempty"`
+}
+
+// Computer is another computer on the network.
+type Computer struct {
+	// Hardware is the address built into its network card, such as 3c:22:fb:01:02:03.
+	Hardware string `json:"hardware"`
+	// Address is where it answers on the network, if known.
+	Address string `json:"address,omitempty"`
 }
 
 func defaults() Config {
@@ -99,9 +109,24 @@ func Create() (path string, created bool, err error) {
 	return path, true, errors.Join(err, file.Close())
 }
 
-// SaveBundle adds or replaces a named list of apps. No apps removes it. Everything
-// else in the file stays as it was written.
+// SaveBundle adds or replaces a named list of apps. No apps removes it.
 func SaveBundle(name string, apps []string) error {
+	return saveIn("bundles", name, apps, len(apps) == 0)
+}
+
+// SaveComputer adds or replaces a computer.
+func SaveComputer(name string, computer Computer) error {
+	return saveIn("computers", name, computer, false)
+}
+
+// ForgetComputer removes a computer.
+func ForgetComputer(name string) error {
+	return saveIn("computers", name, Computer{}, true)
+}
+
+// saveIn changes one named thing in a part of the settings. Everything else in the file
+// stays as it was written.
+func saveIn[T any](part, name string, value T, remove bool) error {
 	path, _, err := Create()
 	if err != nil {
 		return err
@@ -110,24 +135,24 @@ func SaveBundle(name string, apps []string) error {
 	if err != nil {
 		return err
 	}
-	settings, bundles := map[string]json.RawMessage{}, map[string][]string{}
+	settings, named := map[string]json.RawMessage{}, map[string]T{}
 	if err := json.Unmarshal(data, &settings); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if saved, ok := settings["bundles"]; ok {
-		if err := json.Unmarshal(saved, &bundles); err != nil {
-			return fmt.Errorf("%s: bundles: %w", path, err)
+	if saved, ok := settings[part]; ok {
+		if err := json.Unmarshal(saved, &named); err != nil {
+			return fmt.Errorf("%s: %s: %w", path, part, err)
 		}
 	}
-	if bundles == nil { // the file says null
-		bundles = map[string][]string{}
+	if named == nil { // the file says null
+		named = map[string]T{}
 	}
-	if len(apps) == 0 {
-		delete(bundles, name)
+	if remove {
+		delete(named, name)
 	} else {
-		bundles[name] = apps
+		named[name] = value
 	}
-	if settings["bundles"], err = json.Marshal(bundles); err != nil {
+	if settings[part], err = json.Marshal(named); err != nil {
 		return err
 	}
 	if data, err = json.MarshalIndent(settings, "", "  "); err != nil {

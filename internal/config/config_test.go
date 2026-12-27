@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,6 +43,12 @@ func TestCreateAndLoad(t *testing.T) {
 	if err := SaveBundle("games", nil); err != nil {
 		t.Fatal(err)
 	}
+	if err := SaveComputer("office", Computer{"3c:22:fb:01:02:03", "192.168.1.20"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(SaveComputer("old", Computer{}), ForgetComputer("old")); err != nil {
+		t.Fatal(err)
+	}
 	data, _ := os.ReadFile(path)
 	for _, want := range []string{`"~/code"`, `"stale_days": 7`, `"later"`} {
 		if !strings.Contains(string(data), want) {
@@ -50,6 +57,8 @@ func TestCreateAndLoad(t *testing.T) {
 	}
 	if cfg, err := Load(); err != nil || len(cfg.Bundles) != 1 || len(cfg.Bundles["office"]) != 2 {
 		t.Errorf("bundles = %v, %v", cfg.Bundles, err)
+	} else if len(cfg.Computers) != 1 || cfg.Computers["office"].Address != "192.168.1.20" {
+		t.Errorf("computers = %v", cfg.Computers)
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "config-*")); len(left) > 0 {
 		t.Errorf("left behind %v", left)

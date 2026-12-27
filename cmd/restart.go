@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -91,7 +92,9 @@ func running(w restartWay, name string, args ...string) restartWay {
 }
 
 func tryRestart(ctx context.Context, name string, args ...string) error {
-	text, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	c := exec.CommandContext(ctx, name, args...)
+	c.Stdin = os.Stdin // Linux may ask for a password, on the terminal itself
+	text, err := c.CombinedOutput()
 	if err == nil {
 		return nil
 	}

@@ -34,6 +34,9 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef transcribe` | Writes down what's said in a recording or video, on this computer. `--subtitles` makes subtitles, and `--best` is slower and makes fewer mistakes. The first time, it downloads a free speech model (190 MB, or 574 MB for `--best`). |
 | `sef tidy` | Sorts loose files in Downloads into folders such as Pictures, Documents and Installers, after asking. `sef tidy ~/Desktop` does another folder, and `--undo` puts everything back. |
 | `sef qr` | Makes a QR code for a link or text, as in `sef qr example.com`. `--wifi "Pat's House"` makes one that joins a network, and `--out code.png` saves it as a picture. |
+| `sef open` | Opens a settings page or system tool by name, as in `sef open bluetooth` or `sef open task manager`. The names are the same on every system. Run it alone for the list. Linux needs GNOME or KDE for the settings pages. |
+| `sef restart` | Restarts into the screen you need: `sef restart bios`, `safe` or `recovery`. When a computer only allows that with a key or button, it says which one. Asks before restarting. |
+| `sef wake` | Turns on another computer on the network. `sef wake --this`, on that computer, says whether it allows that and what to type here to save it. Then it's `sef wake office`. |
 | `sef awake` | Keeps the computer from going to sleep until you press Ctrl+C, for a time (`sef awake 2h`), or until a command finishes (`sef awake -- npm run build`). `--screen` keeps the screen on too. |
 | `sef repair` | Lists the fixes for this computer. `sef repair dns` runs one. |
 | `sef clean` | Finds caches and old `node_modules`, shows their size, and asks before deleting. |
@@ -55,7 +58,7 @@ irm https://raw.githubusercontent.com/SEF-101/sef/main/install.ps1 | iex
 | `sef update` | Updates sef to the newest release. |
 | `sef uninstall` | Removes sef, its settings and everything it saved for itself, after asking. `--keep-settings` leaves the settings. |
 
-`repair`, `clean`, `setup`, `upgrade`, `remove`, `tidy`, `secure`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
+`repair`, `restart`, `clean`, `setup`, `upgrade`, `remove`, `tidy`, `secure`, `tuneup` and `uninstall` take `--dry-run` to show what would happen without doing it.
 
 `text` and `transcribe` work on your computer and upload nothing. `transcribe` uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), from Homebrew on a Mac and from its own releases elsewhere, and checks every download.
 
@@ -71,11 +74,12 @@ Settings stay on your computer, not in this repo. Run `sef config` to find the f
 {
   "project_dirs": ["~/code"],
   "stale_days": 30,
-  "bundles": { "office": ["chrome", "zoom", "slack"] }
+  "bundles": { "office": ["chrome", "zoom", "slack"] },
+  "computers": { "office": { "hardware": "3c:22:fb:01:02:03", "address": "192.168.1.20" } }
 }
 ```
 
-`clean` looks in `project_dirs` for `node_modules` in projects with no changes in the last `stale_days` days. `sef setup --save` writes `bundles` for you.
+`clean` looks in `project_dirs` for `node_modules` in projects with no changes in the last `stale_days` days. `sef setup --save` writes `bundles` for you, and `sef wake --save` writes `computers`.
 
 ## Develop
 

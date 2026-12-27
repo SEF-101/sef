@@ -27,7 +27,7 @@ var commandGroups = []struct {
 	{"Files", []string{"search", "convert", "shrink", "text", "transcribe", "tidy"}},
 	{"Apps", []string{"setup", "upgrade", "remove"}},
 	{"New or old computer", []string{"move", "wipe"}},
-	{"Handy", []string{"awake", "qr"}},
+	{"Handy", []string{"open", "restart", "wake", "awake", "qr"}},
 	{"SEF", []string{"brand", "config", "update", "uninstall"}},
 }
 

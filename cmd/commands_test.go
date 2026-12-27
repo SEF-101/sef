@@ -372,6 +372,32 @@ var commandTests = map[string]func(*testing.T, sefRunner){
 		}
 		mustNotContain(t, string(after), want)
 	},
+	"open": func(t *testing.T, sef sefRunner) {
+		if runtime.GOOS == "linux" {
+			asRoot(t, "apt-get update -qq; apt-get install -y -qq gnome-system-monitor")
+		}
+		mustContain(t, sef.run(t, "open"), "tasks", "To open one: sef open wifi")
+		mustContain(t, sef.run(t, "open", "task", "manager"), "Opened tasks")
+		for _, p := range placesHere() {
+			mustContain(t, sef.run(t, "open", p.name), "Opened "+p.name)
+		}
+	},
+	"restart": func(t *testing.T, sef sefRunner) {
+		// Really restarting would end the test.
+		for _, way := range restartWays() {
+			mustContain(t, sef.run(t, "restart", way.name, "--dry-run"), "nothing was restarted", way.shown)
+			mustContain(t, sef.runWith(t, "n\n", "restart", way.name), way.ask, "Nothing was restarted.")
+		}
+	},
+	"wake": func(t *testing.T, sef sefRunner) {
+		mustContain(t, sef.run(t, "wake"), "No computers are saved yet")
+		mustContain(t, sef.run(t, "wake", "--this"), "Hardware", "Can be woken", "sef wake --save office")
+		mustContain(t, sef.run(t, "wake", "--save", "office", "3C-22-FB-01-02-03", "192.0.2.20"), "Saved office (3c:22:fb:01:02:03)")
+		mustContain(t, sef.run(t, "wake"), "office", "192.0.2.20", "To turn one on")
+		mustContain(t, sef.run(t, "wake", "Office", "--no-wait"), "Asked office to wake up.")
+		mustContain(t, sef.run(t, "wake", "--forget", "office"), "Forgot office.")
+		mustContain(t, sef.run(t, "wake"), "No computers are saved yet")
+	},
 	"watch": func(t *testing.T, sef sefRunner) {
 		mustContain(t, sef.run(t, "watch", "--last"), "Nothing was watched yet")
 		mustContain(t, sef.run(t, "watch", "--for", "12s"), "Watching since", "Watched for 12 seconds.")
@@ -911,7 +937,7 @@ func TestEveryCommandIsTested(t *testing.T) {
 // slowCommands are how many seconds the slow tests take, to split them evenly. It's
 // fine for these to be off, or for a command to be missing.
 var slowCommands = map[string]int{"space": 120, "setup": 45, "move": 60, "report": 25, "convert": 25, "upgrade": 25,
-	"tuneup": 20, "shrink": 20, "secure": 20, "net": 15, "repair": 15, "history": 15}
+	"tuneup": 20, "shrink": 20, "secure": 20, "net": 15, "repair": 15, "history": 15, "open": 40}
 
 // splitCommands hands out the commands, slowest first, to whichever part has the least.
 func splitCommands(parts int) [][]string {
